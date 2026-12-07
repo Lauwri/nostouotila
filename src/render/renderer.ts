@@ -27,6 +27,7 @@ export class Renderer {
   private lastTipX = 0;
   private cheerT = 0;
   private exhaustT = 0;
+  private wornAt = 0;
   private frameMs = 16;
   private slowFrames = 0;
   private fastFrames = 0;
@@ -213,6 +214,22 @@ export class Renderer {
         fx.flash = this.reduced ? 0 : 0.7;
         fx.text('PUOMI POIKKI!', e.x + 120, e.y - 80, '#ff5a4f', 44, 2.4);
         break;
+      case 'bonusStart':
+        fx.text('BONUSKENTTÄ!', e.x, e.y - 120, '#ffe14a', 44, 2.4);
+        fx.stars(e.x, e.y - 60, 14);
+        break;
+      case 'bonusEnd':
+        if (e.success) {
+          this.wornAt = this.t;
+          this.cheerT = 2.4;
+          fx.confetti(e.x, e.y - 20, 90);
+          fx.stars(e.x, e.y, 18, '#ffffff');
+          fx.text(`BONUS +${formatEuro(e.points)}`, e.x, e.y - 90, '#7dff9b', 40, 2.2);
+          if (e.timeAdded > 0) fx.text(`+${e.timeAdded} s`, e.x, e.y - 50, '#8fd8ff', 26, 2);
+        } else {
+          fx.text('BONUS OHI', e.x, e.y - 60, '#c5ced6', 32, 1.6);
+        }
+        break;
       case 'roundStart':
         fx.clear();
         this.snap = true;
@@ -300,7 +317,7 @@ export class Renderer {
     for (const st of sim.statics) {
       if (st.broken || st.spec.kind === 'building') continue;
       if (st.spec.top + st.spec.h >= -1) groundShadow(ctx, st.x, 2, st.spec.w * 1.25, 0.22);
-      drawStatic(ctx, st.spec, st.x, sim.envIndex, t, st.dents);
+      drawStatic(ctx, st.spec, st.x, sim.envIndex, t, st.dents, { worn: sim.sweaterWorn, wornT: this.t - this.wornAt });
     }
 
     // Kohdealue

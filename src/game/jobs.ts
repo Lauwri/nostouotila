@@ -1,4 +1,4 @@
-import { CARGO, cargoById, type CargoDef } from './cargo';
+import { CARGO, SWEATER, cargoById, type CargoDef } from './cargo';
 import type { HumorEvent } from './dialogue';
 import {
   MACHINES, allowedLoad, canReachTip, frontX, maxReachForMass, tipRangeX, tipTopY,
@@ -12,11 +12,11 @@ export const WORLD_RIGHT = 1560;
 
 export type Weather = 'clear' | 'rain' | 'snow';
 export type Template =
-  | 'ground' | 'unload' | 'platform' | 'stack' | 'trees' | 'roof' | 'slot' | 'pedestal' | 'clutter';
+  | 'ground' | 'unload' | 'platform' | 'stack' | 'trees' | 'roof' | 'slot' | 'pedestal' | 'clutter' | 'bonus';
 export type StaticKind =
   | 'building' | 'foundation' | 'trailer' | 'container' | 'wall' | 'tree' | 'van' | 'fence'
   | 'gnome' | 'mailbox' | 'coffee' | 'flowers' | 'barrels' | 'pedestal' | 'scaffold'
-  | 'snowman' | 'greenhouse' | 'crate' | 'bags' | 'dock';
+  | 'snowman' | 'greenhouse' | 'crate' | 'bags' | 'dock' | 'foreman';
 export type ZoneKind = 'ground' | 'platform' | 'roof' | 'slot' | 'stack' | 'pedestal';
 
 export interface Breakable {
@@ -67,6 +67,8 @@ export interface Job {
   slack: number;
   assist: number;
   lastLiftGag: boolean;
+  /** Bonuskenttä: villapaita työnjohtajan päälle. */
+  bonus?: boolean;
 }
 
 export const ENV_COUNT = 6;
@@ -445,8 +447,42 @@ function tplClutter(g: Ctx): Job | null {
 
 const TEMPLATE_BASE: Record<Template, number> = {
   ground: 0, unload: 0.06, platform: 0.1, stack: 0.15, trees: 0.2, roof: 0.3, slot: 0.38,
-  pedestal: 0.42, clutter: 0.32,
+  pedestal: 0.42, clutter: 0.32, bonus: 0.2,
 };
+
+/** Työnjohtajan mitat bonuskentällä (törmäyskappale: hartiat ja pää). */
+export const FOREMAN_W = 74;
+export const FOREMAN_H = 172;
+
+/**
+ * Bonuskenttä: työnjohtajalla on kylmä. Villapaita nostetaan maasta ja lasketaan hänen päälleen.
+ * Ei tuulta, ei esteitä, reilu toleranssi.
+ */
+export function generateBonusJob(machineIndex: number, rng: Rng): Job {
+  const mi = clamp(machineIndex, 0, MACHINES.length - 1);
+  const m = MACHINES[mi];
+  const cargo = SWEATER;
+  const slack = 52;
+  const g: Ctx = { m, mi, cargo, rng, slack, zoneW: cargo.w + slack, nextId: 1, liftIndex: 0 };
+  const rH = rangeAt(g, FOREMAN_H);
+  const r0 = rangeAt(g, 0);
+  const job = baseJob(g, 'bonus');
+  job.bonus = true;
+  job.assist = Math.max(0.8, ASSIST[mi]);
+  job.intro = 'bonusStart';
+  if (rH && r0) {
+    const fx = rH[0] + (rH[1] - rH[0]) * rng.range(0.45, 0.7);
+    const maxPick = fx - FOREMAN_W / 2 - cargo.w / 2 - 80;
+    job.pickup.x = clamp(r0[0] + rng.range(0, 60), r0[0], Math.max(r0[0], maxPick));
+    job.zone = { x: fx, y: -FOREMAN_H, w: g.zoneW, kind: 'pedestal' };
+  } else {
+    job.pickup.x = frontX(m) + 120;
+    job.zone = { x: frontX(m) + 420, y: -FOREMAN_H, w: g.zoneW, kind: 'pedestal' };
+  }
+  job.statics.push(mkStatic(g, 'foreman', job.zone.x, -FOREMAN_H, FOREMAN_W, FOREMAN_H));
+  job.difficulty = TEMPLATE_BASE.bonus;
+  return job;
+}
 
 const TEMPLATE_WEIGHTS: (readonly [Template, number])[][] = [
   [['ground', 3], ['unload', 2], ['platform', 2], ['stack', 1.5]],
@@ -595,6 +631,7 @@ function tryTemplate(tpl: Template, g: Ctx): Job | null {
     case 'slot': return tplSlot(g);
     case 'pedestal': return tplPedestal(g);
     case 'clutter': return tplClutter(g);
+    case 'bonus': return null;
   }
 }
 

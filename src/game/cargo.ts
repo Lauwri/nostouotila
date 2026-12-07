@@ -81,7 +81,10 @@ export const CARGO: readonly CargoDef[] = [
   c('grillikioski', 'Grillikioski', 6, 230, 180, 3400, 0.4, 0.6, 'metal', 0.8, { quip: 'kioski' }),
 ];
 
-const BY_ID = new Map(CARGO.map((d) => [d.id, d]));
+/** Bonuskentän erikoiskuorma: ei kuulu tavallisten nostojen arvontaan. */
+export const SWEATER: CargoDef = c('villapaita', 'Villapaita', 0, 96, 64, 60, 0, 0.35, 'soft', 0.2);
+
+const BY_ID = new Map([...CARGO, SWEATER].map((d) => [d.id, d]));
 export function cargoById(id: string): CargoDef {
   const d = BY_ID.get(id);
   if (!d) throw new Error(`Tuntematon kuorma: ${id}`);

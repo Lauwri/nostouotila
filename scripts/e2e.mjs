@@ -57,7 +57,7 @@ const state = (page) => page.evaluate(() => {
   return {
     screen: g.screen(), phase: s.phase, mode: s.mode, paused: s.paused, time: s.time,
     lifts: s.round.lifts, score: s.round.score, mistakes: s.round.mistakes, timeLeft: s.round.timeLeft,
-    machine: s.machineIndex, env: s.envIndex,
+    machine: s.machineIndex, env: s.envIndex, worn: s.sweaterWorn,
     cargo: c && { x: c.body.position.x, y: c.body.position.y, w: c.def.w, h: c.def.h, id: c.def.id, bottom: c.body.bounds.max.y },
     zone: { x: s.zone.x, y: s.zone.y, w: s.zone.w },
     tops: s.statics.filter((x) => !x.broken).map((x) => ({ l: x.body.bounds.min.x, r: x.body.bounds.max.x, t: x.body.bounds.min.y }))
@@ -142,7 +142,7 @@ async function dragLift(page, pointer, shot) {
   for (let i = 0; i < 80; i++) {
     await page.waitForTimeout(100);
     st = await state(page);
-    if (st.lifts > before || st.phase === 'idle' || st.phase === 'failed') break;
+    if (st.lifts > before || st.worn || st.phase === 'idle' || st.phase === 'failed') break;
   }
   return st.lifts > before;
 }
@@ -225,6 +225,26 @@ for (const vp of VIEWPORTS) {
   await page.locator('#resumeBtn').click();
   await page.waitForTimeout(300);
   check(vp.name, 'JATKA jatkaa peliä', !(await state(page)).paused && (await state(page)).time > t1);
+
+  // --- Bonuskenttä: villapaita työnjohtajan päälle oikealla vedolla
+  await page.evaluate(() => window.__game.sim.debugStartBonus());
+  await page.waitForTimeout(1200);
+  check(vp.name, 'bonuskenttä alkaa: ohje ja otsikko näkyvät', (await page.locator('#hint').innerText()).includes('villapaita')
+    && (await page.locator('#liftNo').innerText()).trim() === 'Bonuskenttä');
+  await shot('5b-bonus');
+  const scoreB = (await state(page)).score;
+  await dragLift(page, pointer, `${SHOTS}/${vp.name}-5c-bonus-carry.png`);
+  await page.waitForFunction(() => window.__game.sim.sweaterWorn, null, { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(700);
+  await shot('5d-bonus-done');
+  const bonus = await page.evaluate(() => ({
+    worn: window.__game.sim.sweaterWorn, score: window.__game.sim.round.score,
+    bubble: document.getElementById('bubble').hidden ? '' : document.getElementById('bubbleText').innerText,
+    who: document.getElementById('bubbleWho').innerText,
+  }));
+  check(vp.name, 'villapaita päällä ja työnjohtajaa kutittaa', bonus.worn && /kutittaa/i.test(bonus.bubble) && /työnjohtaja/i.test(bonus.who), JSON.stringify(bonus));
+  check(vp.name, 'bonuksesta tulee 500 €', bonus.score === scoreB + 500, `${scoreB} → ${bonus.score}`);
+  await page.waitForFunction(() => !window.__game.sim.job?.bonus && window.__game.sim.phase === 'idle', null, { timeout: 8000 });
 
   if (vp.full) {
     // piilotettu välilehti pysäyttää pelin

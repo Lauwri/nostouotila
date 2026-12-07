@@ -2,7 +2,7 @@ import Matter from 'matter-js';
 import { breakSpeed, safeSpeed, type CargoDef, type Material } from './cargo';
 import { Humor, type HumorEvent, type Spoken } from './dialogue';
 import {
-  WORLD_LEFT, WORLD_RIGHT, generateJob, type Job, type StaticSpec, type Weather,
+  WORLD_LEFT, WORLD_RIGHT, generateBonusJob, generateJob, type Job, type StaticSpec, type Weather,
 } from './jobs';
 import {
   MACHINES, allowedLoad, canReachTip, clampTip, frontX, pivotY, type MachineDef, type Vec,
@@ -24,6 +24,12 @@ export const STRAIN_SAFE = 0.3;
 export const STRAIN_WARN = 0.65;
 /** Kuinka pitkä hetki romahduksen jälkeen ennen kuin kierros päättyy. */
 const WRECK_HOLD = 2.6;
+/** Bonuskenttä: kesto sekunteina, palkinto ja ajankohta (onnistuneiden nostojen määrä). */
+export const BONUS_TIME = 30;
+export const BONUS_POINTS = 500;
+export const BONUS_SECONDS = 10;
+export const BONUS_AFTER_LIFTS = 6;
+const BONUS_HOLD = 2.6;
 export const TRANSITION_TIME = 1.9;
 const TRANSITION_SWAP = 0.85;
 
@@ -52,6 +58,8 @@ export type SimEvent =
   | { type: 'craneStrain' }
   | { type: 'craneDamage'; hp: number }
   | { type: 'craneBreak'; x: number; y: number }
+  | { type: 'bonusStart'; x: number; y: number; time: number }
+  | { type: 'bonusEnd'; success: boolean; x: number; y: number; points: number; timeAdded: number }
   | { type: 'record' };
 
 export interface BoomState {
@@ -177,6 +185,12 @@ export class Sim {
   private supported = false;
   private lastScrapeAt = -1;
   private lastDamageEmit = 100;
+  /** Bonuskentän ajastin (s). Kierroksen kello seisoo bonuksen ajan. */
+  bonusT = 0;
+  /** Työnjohtajalla on villapaita päällä (bonus onnistui). */
+  sweaterWorn = false;
+  private bonusPending = false;
+  private bonusDone = false;
   private cargoQueue: string[];
 
   constructor(opts: SimOptions = {}) {
@@ -402,6 +416,9 @@ export class Sim {
     this.timeLowSaid = false;
     this.pinkPraised = false;
     this.oneMorePending = false;
+    this.bonusPending = false;
+    this.bonusDone = false;
+    this.sweaterWorn = false;
     this.seenWeather.clear();
     this.setMachine(0);
   }
@@ -451,7 +468,14 @@ export class Sim {
     const attract = this.mode === 'attract';
     // Demossa kierrätetään koneen tyypillisiä tehtäviä ilman käsikirjoitettua ensimmäistä nostoa.
     const liftIndex = attract ? this.machineIndex * 3 + 1 + (this.jobCount % 2) : this.round.lifts;
-    const job = generateJob({
+    this.sweaterWorn = false;
+    const bonus = this.bonusPending && this.mode === 'playing';
+    if (bonus) {
+      this.bonusPending = false;
+      this.bonusDone = true;
+      this.bonusT = BONUS_TIME;
+    }
+    const job = bonus ? generateBonusJob(this.machineIndex, this.rng) : generateJob({
       machineIndex: this.machineIndex, liftIndex, rng: this.rng, recent: this.recentCargo,
       forceCargo: this.cargoQueue.shift(),
     });
@@ -504,6 +528,7 @@ export class Sim {
     this.pointer.down = false;
     this.latched = false;
     this.emit({ type: 'jobStart', job });
+    if (job.bonus) this.emit({ type: 'bonusStart', x: job.zone.x, y: job.zone.y, time: BONUS_TIME });
 
     if (!attract) {
       let spoke = false;
@@ -523,7 +548,12 @@ export class Sim {
     this.phaseT += h;
     const playing = this.mode === 'playing';
 
-    if (playing && this.phase !== 'transition') {
+    const inBonus = playing && !!this.job?.bonus;
+    if (inBonus && this.phase !== 'success' && this.phase !== 'failed') {
+      this.bonusT -= h;
+      if (this.bonusT <= 0) this.endBonus(false);
+    }
+    if (playing && this.phase !== 'transition' && !inBonus) {
       const before = this.round.timeLeft;
       if (this.round.tick(h)) {
         this.endRound();
@@ -1246,6 +1276,10 @@ export class Sim {
       this.nextJob();
       return;
     }
+    if (this.job?.bonus) {
+      this.endBonus(false);
+      return;
+    }
     this.say('lost');
     this.slowT = 0;
     this.registerMistake('lost');
@@ -1297,11 +1331,16 @@ export class Sim {
       });
       return;
     }
+    if (job.bonus) {
+      this.onBonusSuccess(c);
+      return;
+    }
     const wasFirst = this.round.lifts === 0;
     // Onnistunut nosto antaa kuskille hetken huoltaa konetta: pienet kolhut eivät kasaannu loputtomiin.
     this.craneHp = Math.min(100, this.craneHp + 3);
     this.lastDamageEmit = Math.max(this.lastDamageEmit, Math.ceil(this.craneHp / 10) * 10);
     const result = this.round.success(job.difficulty, quality, perfect);
+    if (!this.bonusDone && this.round.lifts >= BONUS_AFTER_LIFTS) this.bonusPending = true;
     this.emit({ type: 'success', x: b.position.x, y: b.bounds.min.y, quality, result });
     if (!this.recordSaid && this.previousBest > 0 && this.round.score > this.previousBest) {
       this.recordSaid = true;
@@ -1324,6 +1363,41 @@ export class Sim {
     else if (result.streak >= 3 && result.streak % 2 === 1) this.say('combo', 0.8);
     else if (perfect) this.say('perfect', 0.85);
     else this.say('good', 0.6);
+  }
+
+  /** Villapaita on työnjohtajan päällä. */
+  private onBonusSuccess(c: CargoRt): void {
+    const b = c.body;
+    const r = this.round.bonus(BONUS_POINTS, BONUS_SECONDS);
+    Composite.remove(this.engine.world, b);
+    this.cargo = null;
+    this.sweaterWorn = true;
+    this.phase = 'success';
+    this.phaseT = SUCCESS_HOLD - BONUS_HOLD;
+    this.emit({ type: 'bonusEnd', success: true, x: b.position.x, y: b.bounds.min.y, points: r.points, timeAdded: r.timeAdded });
+    this.say('tickle');
+  }
+
+  /** Bonusaika loppui tai paita katosi: ei rangaistusta, työt jatkuvat. */
+  private endBonus(success: boolean): void {
+    if (success || !this.job?.bonus) return;
+    const z = this.zone;
+    if (this.cargo?.attached) this.detach();
+    this.pointer.down = false;
+    this.latched = false;
+    this.bonusT = 0;
+    this.emit({ type: 'bonusEnd', success: false, x: z.x, y: z.y, points: 0, timeAdded: 0 });
+    this.say('bonusMiss');
+    this.phase = 'failed';
+    this.phaseT = 0;
+  }
+
+  /** Testien ja demotilan apu: aloittaa bonuskentän heti. */
+  debugStartBonus(): void {
+    this.bonusPending = true;
+    this.bonusDone = false;
+    this.phase = 'idle';
+    this.nextJob();
   }
 
   private startTransition(): void {

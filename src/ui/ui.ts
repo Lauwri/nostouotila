@@ -25,6 +25,8 @@ export interface HudState {
   craneHp: number;
   /** Varoitetaanko liian rajusta ajosta. */
   craneWarn: boolean;
+  /** Bonuskentällä: jäljellä oleva bonusaika, muuten null. */
+  bonus: number | null;
 }
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -175,9 +177,10 @@ export class UI {
       s.low = low;
       this.time.classList.toggle('low', low);
     }
-    if (h.liftNumber !== s.lift) {
-      s.lift = h.liftNumber;
-      this.liftNo.textContent = `Nosto ${h.liftNumber}`;
+    const liftKey = h.bonus !== null ? -1 : h.liftNumber;
+    if (liftKey !== s.lift) {
+      s.lift = liftKey;
+      this.liftNo.textContent = h.bonus !== null ? 'Bonuskenttä' : `Nosto ${h.liftNumber}`;
     }
     if (h.machineIndex !== s.machine) {
       s.machine = h.machineIndex;

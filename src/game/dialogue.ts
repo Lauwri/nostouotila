@@ -21,7 +21,8 @@ export type HumorEvent =
   | 'idle' | 'van' | 'customerMove' | 'lastLift' | 'oneMore' | 'slot' | 'roof' | 'stack'
   | 'clutter' | 'absurd' | 'lehma' | 'kuusi' | 'ankka' | 'vene' | 'sauna' | 'vessa'
   | 'kuppi' | 'tonttu' | 'hirvi' | 'kioski' | 'iv' | 'recover' | 'lost' | 'lastChance'
-  | 'swing' | 'gameOver' | 'timeUp' | 'craneStrain' | 'craneLow' | 'craneBreak' | 'scrape';
+  | 'swing' | 'gameOver' | 'timeUp' | 'craneStrain' | 'craneLow' | 'craneBreak' | 'scrape'
+  | 'bonusStart' | 'tickle' | 'bonusMiss';
 
 export interface Line {
   who: Speaker;
@@ -285,6 +286,21 @@ export const LINES: Record<HumorEvent, readonly Line[]> = {
     L('naapuri', 'Minä kuvasin kaiken.'),
     L('asiakas', 'Laskutatteko tästäkin?'),
   ],
+  bonusStart: [
+    L('tj', 'Brr, kylmä! Tuokaa se villapaita tänne.'),
+    L('raksa', 'Työnjohtaja palelee. Nosta sille villapaita päälle!'),
+    L('tj', 'Ei mulla oo kylmä... no on vähän. Paita päälle!'),
+  ],
+  tickle: [
+    L('tj', 'Hihi, kutittaa!'),
+    L('tj', 'Lämmin on, mutta kutittaa!'),
+    L('tj', 'Ai ai ai, kutittaa! Kiitos.'),
+    L('tj', 'Kutittaa! Kuka tämän neuloi?'),
+  ],
+  bonusMiss: [
+    L('tj', 'No ei sitten. Hytisen hiljaa ja jatketaan.'),
+    L('tj', 'Jäädyn tähän. Takaisin töihin.'),
+  ],
   scrape: [
     L('raksa', 'Seinä tuli vastaan.'),
     L('tj', 'Älä hinkkaa sitä seinään!'),
@@ -305,7 +321,7 @@ const COOLDOWN: Partial<Record<HumorEvent, number>> = {
 
 /** Tärkeät repliikit ohittavat yleisen hiljaisen hetken. */
 const PRIORITY: Partial<Record<HumorEvent, number>> = {
-  break: 3, breakGlass: 3, gameOver: 5, timeUp: 5, craneBreak: 6, craneLow: 4, craneStrain: 3, record: 4, newMachine: 3, machine2: 3,
+  break: 3, breakGlass: 3, gameOver: 5, timeUp: 5, craneBreak: 6, tickle: 6, bonusStart: 4, bonusMiss: 4, craneLow: 4, craneStrain: 3, record: 4, newMachine: 3, machine2: 3,
   machine3: 3, machine4: 3, machine5: 3, machine6: 3, pinkPraise: 4, oneMore: 4, lastLift: 3,
   van: 3, customerMove: 3, vanHit: 3, coffeeHit: 3, lost: 3, lastChance: 4, perfect: 2,
   firstSuccess: 3, propDamage: 2, combo5: 3,

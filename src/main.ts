@@ -279,8 +279,14 @@ function frame(now: number): void {
       liftsOnMachine: r.machineIndex > sim.machineIndex ? LIFTS_PER_MACHINE : r.lifts % LIFTS_PER_MACHINE,
       mistakes: r.mistakes, multiplier: r.multiplier,
       craneHp: sim.craneHp, craneWarn: sim.strain > STRAIN_WARN * 0.8 && !sim.craneBroken,
+      bonus: sim.job?.bonus ? sim.bonusT : null,
     });
-    ui.setHint(sim.latched ? LATCH_HINT : !firstLiftDone && sim.mode === 'playing' ? FIRST_HINT : '');
+    const bonusLive = !!sim.job?.bonus && sim.mode === 'playing' && !sim.sweaterWorn && sim.bonusT > 0;
+    ui.setHint(
+      sim.latched ? LATCH_HINT
+        : bonusLive ? `BONUS: nosta villapaita työnjohtajan päälle! ${Math.ceil(sim.bonusT)} s`
+          : !firstLiftDone && sim.mode === 'playing' ? FIRST_HINT : '',
+    );
   }
   const boomSpeed = Math.min(1, Math.abs(sim.boom.angVel) / 0.8 + Math.abs(sim.boom.lenVel) / 420);
   audio.update(dt, {

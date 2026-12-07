@@ -1,6 +1,7 @@
 import type { CargoDef } from '../game/cargo';
 import type { StaticSpec } from '../game/jobs';
 import { INK, box, circle, fillStroke, hash, line, poly, rgba, shade, text, vgrad, type Ctx } from './draw';
+import { drawSweater } from './cargoArt';
 
 /** Työmaan kiinteät rakenteet, rikkoutuvat tavarat, kohdemerkintä ja taustan työntekijät. */
 
@@ -413,7 +414,103 @@ function wall(ctx: Ctx, l: number, top: number, w: number, h: number, env: numbe
 }
 
 /** Piirtää yhden kiinteän kohteen maailmakoordinaatteihin. `x` on nykyinen keskikohta. */
-export function drawStatic(ctx: Ctx, spec: StaticSpec, x: number, env: number, t: number, dents: number): void {
+/**
+ * Bonuskentän työnjohtaja. Ilman paitaa hän hytisee käsivarret ympärillään,
+ * villapaita päällä nauraa kädet ilmassa.
+ */
+function foreman(ctx: Ctx, x: number, top: number, w: number, h: number, t: number, worn: boolean, wornT: number): void {
+  const shiver = worn ? 0 : Math.sin(t * 46) * 1.6;
+  const giggle = worn ? Math.sin(wornT * 14) * 3 * Math.max(0, 1 - wornT / 3) : 0;
+  ctx.save();
+  ctx.translate(x + shiver, 0);
+  const headR = 19;
+  const headY = top + headR + 2;
+  const shY = top + 46;
+  const hipY = -h * 0.42;
+  // Jalat ja kengät
+  box(ctx, -w * 0.3, hipY - 4, w * 0.25, -hipY + 2, 5, '#27364a', INK, 2);
+  box(ctx, w * 0.05, hipY - 4, w * 0.25, -hipY + 2, 5, '#27364a', INK, 2);
+  box(ctx, -w * 0.36, -10, w * 0.33, 10, 4, '#1c2026', INK, 1.6);
+  box(ctx, w * 0.03, -10, w * 0.33, 10, 4, '#1c2026', INK, 1.6);
+  // Vartalo: huomioliivi tai villapaita
+  const bodyH = hipY - shY + 6;
+  if (worn) {
+    ctx.save();
+    ctx.translate(0, shY + bodyH / 2 - 4 + giggle * 0.3);
+    drawSweater(ctx, w * 1.36, bodyH + 12, true);
+    ctx.restore();
+    // Kädet ilmassa
+    for (const s of [-1, 1]) {
+      const hx = s * (w * 0.75) + Math.sin(wornT * 12 + s) * 3;
+      const hy = top - 6 + Math.cos(wornT * 12 + s) * 3;
+      line(ctx, s * w * 0.42, shY + 12, hx, hy, INK, 13);
+      line(ctx, s * w * 0.42, shY + 12, hx, hy, '#1f3b73', 9);
+      circle(ctx, hx, hy, 6, '#e8b98f', INK, 1.6);
+    }
+  } else {
+    box(ctx, -w * 0.42, shY, w * 0.84, bodyH, 10, '#ff7a1a', INK, 2);
+    ctx.fillStyle = '#e9edf0';
+    ctx.fillRect(-w * 0.42 + 1, shY + bodyH * 0.45, w * 0.84 - 2, 6);
+    ctx.fillRect(-w * 0.42 + 1, shY + bodyH * 0.7, w * 0.84 - 2, 6);
+    text(ctx, 'TJ', 0, shY + bodyH * 0.22, 16, '#10151b', 'center', 900);
+    // Kädet ristissä rinnan päällä, hytisee
+    line(ctx, -w * 0.4, shY + 10, w * 0.22, shY + bodyH * 0.4, INK, 12);
+    line(ctx, -w * 0.4, shY + 10, w * 0.22, shY + bodyH * 0.4, '#ff7a1a', 8);
+    line(ctx, w * 0.4, shY + 10, -w * 0.22, shY + bodyH * 0.38, INK, 12);
+    line(ctx, w * 0.4, shY + 10, -w * 0.22, shY + bodyH * 0.38, '#ff8f3a', 8);
+    circle(ctx, w * 0.24, shY + bodyH * 0.4, 5.5, '#c9d7e8', INK, 1.4);
+    circle(ctx, -w * 0.24, shY + bodyH * 0.38, 5.5, '#c9d7e8', INK, 1.4);
+  }
+  // Kaula ja pää
+  box(ctx, -6, headY + headR - 6, 12, 14, 3, worn ? '#e8b98f' : '#c9d7e8', INK, 1.4);
+  circle(ctx, 0, headY + giggle * 0.2, headR, worn ? '#f0bf95' : '#c9d7e8', INK, 2);
+  const hy = headY + giggle * 0.2;
+  if (worn) {
+    // Nauravat silmät ja suu, punaiset posket
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(s * 7, hy - 3, 3.5, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      circle(ctx, s * 11, hy + 5, 3.5, 'rgba(255,90,79,0.45)', null);
+    }
+    ctx.beginPath();
+    ctx.arc(0, hy + 4, 8, 0.1, Math.PI - 0.1);
+    ctx.closePath();
+    ctx.fillStyle = '#7a1f1f';
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // Hampaat kalisevat, huurua suusta
+    circle(ctx, -7, hy - 3, 2.2, INK, null);
+    circle(ctx, 7, hy - 3, 2.2, INK, null);
+    box(ctx, -7, hy + 6, 14, 5, 1.5, '#ffffff', INK, 1.2);
+    line(ctx, -2.5, hy + 6, -2.5, hy + 11, INK, 1);
+    line(ctx, 2.5, hy + 6, 2.5, hy + 11, INK, 1);
+    const p = (t * 0.8) % 1;
+    circle(ctx, 22 + p * 18, hy + 4 - p * 10, 4 + p * 6, `rgba(255,255,255,${0.6 * (1 - p)})`, null);
+  }
+  // Kypärä (valkoinen, työnjohtajan)
+  ctx.beginPath();
+  ctx.arc(0, hy - 4, headR + 2, Math.PI, 0);
+  ctx.closePath();
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  box(ctx, -headR - 7, hy - 6, (headR + 7) * 2, 5, 2, '#ffffff', INK, 1.6);
+  ctx.restore();
+}
+
+export interface StaticExtra {
+  /** Työnjohtajalla villapaita päällä. */
+  worn?: boolean;
+  wornT?: number;
+}
+
+export function drawStatic(ctx: Ctx, spec: StaticSpec, x: number, env: number, t: number, dents: number, extra: StaticExtra = {}): void {
   const { top, w, h } = spec;
   const l = x - w / 2;
   ctx.save();
@@ -444,6 +541,7 @@ export function drawStatic(ctx: Ctx, spec: StaticSpec, x: number, env: number, t
     case 'crate': crate(ctx, l, top, w, h); break;
     case 'bags': bags(ctx, l, top, w, h); break;
     case 'dock': dock(ctx, l, top, w, h, env); break;
+    case 'foreman': foreman(ctx, x, top, w, h, t, !!extra.worn, extra.wornT ?? 0); break;
   }
   ctx.restore();
 }

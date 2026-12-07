@@ -62,6 +62,14 @@ node scripts/serve-dist.mjs   # http://127.0.0.1:4173/peli/
 - **Machines.** Every third successful lift upgrades the machine: Merlo P25.6, Panoramic 40.17, Roto 40.17
   (green), Roto 50.26 (pink), Roto 50.30 (pink and green), Roto 50.35 (chrome). Each machine has its own
   environment, cargo set, wind and precision requirements.
+- **Breakable equipment.** Driving too fast with a load, letting it swing wildly or dragging it against an
+  obstacle strains the boom. The crane meter in the HUD shows its condition, the boom groans and glows red as a
+  warning, and when it reaches zero the boom snaps and the round ends with a "Kone hajosi" results screen. Each
+  new machine arrives undamaged, and every successful lift repairs a little. Cargo carried into buildings or
+  obstacles takes damage at lower speeds than cargo set down, and breaks if hit hard enough.
+- **Bonus level.** Once per round, after the sixth successful lift, the foreman is cold. Lift the sweater onto
+  him within 30 seconds: he says it tickles and the round gets +500 € and +10 s. The round clock stops during
+  the bonus, and missing it costs nothing.
 - **Scoring.** 100 € per lift, +50 € for a perfect placement, up to +200 € for difficulty, multiplied by a combo
   of up to 5×. Breaking scenery costs at least 100 €.
 - **Records.** Best score, longest streak, highest machine and the mute setting are stored in LocalStorage under
@@ -119,6 +127,7 @@ Add `?debug` to the URL to expose `window.__game` in the console:
 
 ```js
 __game.jump(5)         // jump to the chrome machine
+__game.sim.debugStartBonus()  // start the sweater bonus level now
 __game.autoplay(true)  // let the autopilot play
 __game.sim             // simulation state
 ```
@@ -128,6 +137,7 @@ __game.sim             // simulation state
 - Machine reach, capacity and speed: `src/game/machines.ts`
 - Placement tolerance, assist and wind per machine: `SLACK`, `ASSIST` and `windFor` in `src/game/jobs.ts`
 - Round length, scoring and time bonus: `src/game/round.ts`
+- Crane strain thresholds and bonus level timing: constants at the top of `src/game/sim.ts`
 - Cargo mass, fragility and wind sensitivity: `src/game/cargo.ts`
 - Dialogue lines: `src/game/dialogue.ts`; results evaluations: `src/ui/evaluations.ts`
 

@@ -34,7 +34,65 @@ function skids(ctx: Ctx, w: number, h: number, n = 2, sh = 8): number {
   return y;
 }
 
+/**
+ * Villapaidan kuvio: tummansininen neule, punavalkoinen kirjoneuleraita.
+ * Käytetään sekä kuormana että työnjohtajan päällä.
+ */
+export function drawSweater(ctx: Ctx, w: number, h: number, worn = false): void {
+  const navy = '#1f3b73';
+  const sh = h * 0.5;
+  // Hihat (levällään kuormana, alas laskettuna päällä)
+  const sl = worn ? 0 : 1;
+  for (const s of [-1, 1]) {
+    poly(ctx, [
+      s * w * 0.26, -sh + 6,
+      s * (w * 0.5), -sh + 10 + (1 - sl) * 4,
+      s * (w * 0.5 - (worn ? 0 : 2)), worn ? sh - 6 : sh * 0.2,
+      s * (w * 0.37), worn ? sh - 6 : sh * 0.3,
+      s * w * 0.27, -sh + 22,
+    ]);
+    fillStroke(ctx, shade(navy, -0.05), INK, 2);
+    // Hihansuu
+    line(ctx, s * (w * 0.5 - 1), worn ? sh - 8 : sh * 0.2 - 1, s * (w * 0.37), worn ? sh - 8 : sh * 0.3 - 1, '#e9edf0', 4);
+  }
+  // Runko
+  poly(ctx, [-w * 0.29, -sh + 4, -w * 0.1, -sh, w * 0.1, -sh, w * 0.29, -sh + 4, w * 0.3, sh, -w * 0.3, sh]);
+  fillStroke(ctx, navy, INK, 2);
+  // Kirjoneuleraita
+  const by = -sh + h * 0.3;
+  ctx.save();
+  poly(ctx, [-w * 0.29, by - 7, w * 0.29, by - 7, w * 0.3, by + 9, -w * 0.3, by + 9]);
+  ctx.clip();
+  ctx.fillStyle = '#c8202f';
+  ctx.fillRect(-w * 0.3, by - 7, w * 0.6, 16);
+  ctx.fillStyle = '#ffffff';
+  for (let x = -w * 0.3 + 2; x < w * 0.3; x += 9) {
+    poly(ctx, [x, by + 1, x + 4.5, by - 4, x + 9, by + 1, x + 4.5, by + 6]);
+    ctx.fill();
+  }
+  ctx.restore();
+  line(ctx, -w * 0.29, by - 7, w * 0.29, by - 7, '#e9edf0', 2);
+  line(ctx, -w * 0.3, by + 9, w * 0.3, by + 9, '#e9edf0', 2);
+  // Pienet lumihiutaleet
+  ctx.fillStyle = '#e9edf0';
+  for (const [x, y] of [[-w * 0.16, sh * 0.55], [w * 0.14, sh * 0.48], [0, sh * 0.15]]) {
+    circle(ctx, x, y, 2.2, '#e9edf0', null);
+  }
+  // Pääntie ja helma
+  ctx.beginPath();
+  ctx.ellipse(0, -sh + 2, w * 0.1, 4, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#e9edf0';
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  box(ctx, -w * 0.3, sh - 7, w * 0.6, 7, 2, '#e9edf0', INK, 1.6);
+}
+
 const P: Record<string, Painter> = {
+  villapaita(ctx, w, h) {
+    drawSweater(ctx, w, h);
+  },
   eurolava(ctx, w, h) {
     const y = pallet(ctx, w, h);
     const top = -h / 2;

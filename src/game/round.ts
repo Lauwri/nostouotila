@@ -124,6 +124,15 @@ export class Round {
     return false;
   }
 
+  /** Bonuskentän palkinto: rahaa ja lisäaikaa, ei vaikuta nostomäärään eikä komboon. */
+  bonus(points: number, seconds: number): { points: number; timeAdded: number } {
+    this.score += points;
+    const room = Math.max(0, MAX_ROUND_TIME - this.elapsed - this.timeLeft);
+    const timeAdded = Math.min(seconds, Math.floor(room));
+    this.timeLeft += timeAdded;
+    return { points, timeAdded };
+  }
+
   /** Kone hajosi: kierros päättyy heti. Palauttaa true, jos kierros päättyi tähän. */
   craneBroken(): boolean {
     this.streak = 0;

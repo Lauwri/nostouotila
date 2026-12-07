@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CARGO } from '../src/game/cargo';
-import { generateJob, validateJob, WORLD_RIGHT, type Template } from '../src/game/jobs';
+import { FOREMAN_H, generateBonusJob, generateJob, validateJob, WORLD_RIGHT, type Template } from '../src/game/jobs';
 import { MACHINES, frontX, maxReachForMass, tipRangeX } from '../src/game/machines';
 import { Rng } from '../src/game/rng';
 
@@ -110,6 +110,25 @@ describe('proseduraalinen generointi', () => {
       const lo = Math.max(r![0], frontX(m) + 46 + cargo.w / 2);
       const hi = Math.min(r![1], maxReachForMass(m, cargo.mass) - 8);
       expect(hi - lo, `${cargo.id} työalue`).toBeGreaterThan(cargo.w + 130);
+    }
+  });
+});
+
+describe('bonuskenttä', () => {
+  it('villapaitatehtävä on suoritettavissa jokaisella koneella', () => {
+    const rng = new Rng(99);
+    for (let mi = 0; mi < MACHINES.length; mi++) {
+      for (let i = 0; i < 60; i++) {
+        const job = generateBonusJob(mi, rng);
+        expect(validateJob(job, MACHINES[mi]), `kone ${mi}`).toEqual([]);
+        expect(job.bonus).toBe(true);
+        expect(job.cargo.id).toBe('villapaita');
+        expect(job.wind).toBe(0);
+        const tj = job.statics.find((s) => s.kind === 'foreman');
+        expect(tj).toBeTruthy();
+        expect(job.zone.x).toBe(tj!.x);
+        expect(job.zone.y).toBe(-FOREMAN_H);
+      }
     }
   });
 });

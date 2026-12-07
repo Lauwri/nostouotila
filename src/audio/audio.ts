@@ -417,6 +417,18 @@ export class AudioEngine {
         this.clunk(1.2);
         this.noise(0.4, 0.2, 'lowpass', 900, 0.7, 0, 200);
         break;
+      case 'bonusStart':
+        this.chime([7, 12, 16, 19, 24], 0.08, 0.18, 'square');
+        break;
+      case 'bonusEnd':
+        if (e.success) {
+          this.fanfare();
+          // kikatus
+          for (let i = 0; i < 7; i++) this.tone(520 + (i % 2) * 140 + Math.random() * 40, 0.07, 0.09, 'triangle', 0.35 + i * 0.085, { to: 440 });
+        } else {
+          this.tone(330, 0.3, 0.14, 'triangle', 0, { to: 196 });
+        }
+        break;
       case 'craneStrain':
         this.groan();
         break;
