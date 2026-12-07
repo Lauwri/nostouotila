@@ -31,7 +31,7 @@ export function liftScore(difficulty: number, perfect: boolean, streak: number):
 /** Lisäaika onnistuneesta nostosta: vaikeus ja osumatarkkuus ratkaisevat. */
 export function timeBonus(difficulty: number, quality: number, perfect: boolean): number {
   const q = perfect ? 1 : clamp(quality, 0, 1) * 0.6;
-  return Math.round(5 + clamp(difficulty, 0, 1) * 7 + q * 4);
+  return Math.round(3 + clamp(difficulty, 0, 1) * 4 + q * 3);
 }
 
 export type EndReason = 'time' | 'mistakes' | 'maxtime' | 'crane';

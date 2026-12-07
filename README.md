@@ -60,7 +60,7 @@ node scripts/serve-dist.mjs   # http://127.0.0.1:4173/peli/
   small bump costs 2 s, a spectacular crash (a heavy load flung far or smashed into a wall at speed) up to 15 s. A round ends when time runs out, after three
   serious mistakes (cargo destroyed or lost), or at the 15-minute cap. Cargo that lands outside the zone can be
   picked up again.
-- **Machines.** Every third successful lift upgrades the machine: Merlo P25.6, Panoramic 40.17, Roto 40.17
+- **Machines.** Every fourth successful lift upgrades the machine: Merlo P25.6, Panoramic 40.17, Roto 40.17
   (green), Roto 50.26 (pink), Roto 50.30 (pink and green), Roto 50.35 (chrome). Each machine has its own
   environment, cargo set, wind and precision requirements.
 - **Breakable equipment.** Driving too fast with a load, letting it swing wildly or dragging it against an

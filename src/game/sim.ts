@@ -17,9 +17,9 @@ export const STEP = 1 / 120;
 const SUCCESS_HOLD = 0.85;
 const FAIL_HOLD = 1.25;
 /** Puomin rasitus: kärjen nopeus (osuus koneen jatkonopeudesta), jonka ylitys kuorman kanssa rasittaa konetta. */
-export const STRAIN_SPEED = 0.65;
+export const STRAIN_SPEED = 0.5;
 /** Rasitustaso, jonka alittava kuormitus ei kuluta konetta. */
-export const STRAIN_SAFE = 0.15;
+export const STRAIN_SAFE = 0.08;
 /** Rasitustaso, jolla varoitus annetaan. */
 export const STRAIN_WARN = 0.45;
 /** Kuinka pitkä hetki romahduksen jälkeen ennen kuin kierros päättyy. */
@@ -1011,14 +1011,14 @@ export class Sim {
       const obstacle = tag.kind === 'static' || tag.kind === 'base';
       // Päälle laskeminen on normaali lasku; kylkitörmäys rakennukseen on se, mikä rikkoo.
       const carried = c.attached && obstacle && p.side && tag.kind !== 'machine';
-      const safe = carried ? safeSpeed(c.def) * 0.45 : safeSpeed(c.def);
-      const span = (breakSpeed(c.def) - safeSpeed(c.def)) * (carried ? 0.35 : 1);
+      const safe = carried ? safeSpeed(c.def) * 0.3 : safeSpeed(c.def);
+      const span = (breakSpeed(c.def) - safeSpeed(c.def)) * (carried ? 0.25 : 1);
       if (p.vn > 70 && this.time - this.lastImpactAt > 0.06) {
         this.lastImpactAt = this.time;
         this.emit({ type: 'impact', x: p.x, y: p.y, speed: p.vn, material: c.def.material, hard: p.vn > safe });
       }
-      if (carried && this.mode === 'playing' && !this.craneBroken && p.vn > 200) {
-        const shock = (p.vn - 200) * 0.14 * (0.6 + 0.8 * clamp(c.def.mass / allowedLoad(this.machine, this.boom.tip.x), 0, 1.2));
+      if (carried && this.mode === 'playing' && !this.craneBroken && p.vn > 140) {
+        const shock = (p.vn - 140) * 0.24 * (0.6 + 0.8 * clamp(c.def.mass / allowedLoad(this.machine, this.boom.tip.x), 0, 1.2));
         this.damageCrane(shock);
       }
       if (p.vn > safe && this.mode !== 'attract' && this.time > c.hopUntil) {
@@ -1048,7 +1048,7 @@ export class Sim {
       // paikallaan oleva kuorma ei rasita, edestakaisin heiluva rasittaa.
       const bv = Body.getVelocity(c.body);
       const rel = Math.hypot(bv.x * 60 - this.boom.tipVel.x, bv.y * 60 - this.boom.tipVel.y);
-      const swingTerm = this.supported ? 0 : Math.max(0, rel - 360) / 200;
+      const swingTerm = this.supported ? 0 : Math.max(0, rel - 280) / 170;
       const pull = this.contact ? Math.max(0, c.stretch - 4) / 10 : 0;
       const load = 0.6 + 0.8 * clamp(c.def.mass / allowedLoad(m, this.boom.tip.x), 0, 1.2);
       stress = (speedTerm + swingTerm + pull) * load;
@@ -1068,7 +1068,7 @@ export class Sim {
       }
     }
     this.strain += (stress - this.strain) * Math.min(1, h * 8);
-    if (this.strain > STRAIN_SAFE) this.damageCrane((this.strain - STRAIN_SAFE) * 95 * h);
+    if (this.strain > STRAIN_SAFE) this.damageCrane((this.strain - STRAIN_SAFE) * 170 * h);
     if (this.strain > STRAIN_WARN && !this.strainWarned && !this.craneBroken) {
       this.strainWarned = true;
       this.emit({ type: 'craneStrain' });
@@ -1373,7 +1373,7 @@ export class Sim {
     }
     const wasFirst = this.round.lifts === 0;
     // Onnistunut nosto antaa kuskille hetken huoltaa konetta: pienet kolhut eivät kasaannu loputtomiin.
-    this.craneHp = Math.min(100, this.craneHp + 2);
+    this.craneHp = Math.min(100, this.craneHp + 1);
     this.lastDamageEmit = Math.max(this.lastDamageEmit, Math.ceil(this.craneHp / 10) * 10);
     const result = this.round.success(job.difficulty, quality, perfect);
     if (!this.bonusDone && this.round.lifts >= BONUS_AFTER_LIFTS) this.bonusPending = true;

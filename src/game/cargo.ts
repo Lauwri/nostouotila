@@ -92,6 +92,6 @@ export function cargoById(id: string): CargoDef {
 }
 
 /** Törmäysnopeus (yks./s), jonka alle kuorma ei vaurioidu. */
-export const safeSpeed = (d: CargoDef): number => 560 - 440 * d.fragility;
+export const safeSpeed = (d: CargoDef): number => 430 - 340 * d.fragility;
 /** Törmäysnopeus, jolla ehjä kuorma hajoaa kerrasta. */
-export const breakSpeed = (d: CargoDef): number => safeSpeed(d) + 380 - 240 * d.fragility;
+export const breakSpeed = (d: CargoDef): number => safeSpeed(d) + 260 - 170 * d.fragility;

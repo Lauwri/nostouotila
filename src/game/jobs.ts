@@ -77,19 +77,19 @@ export const SCENARIO_TITLES = [
   'Pink Power', 'Halvin tarjous', 'Chrome King',
 ] as const;
 
-const SLACK = [72, 62, 52, 44, 38, 34];
-const ASSIST = [1, 0.85, 0.7, 0.56, 0.44, 0.34];
+const SLACK = [56, 46, 38, 32, 27, 24];
+const ASSIST = [0.75, 0.6, 0.48, 0.38, 0.3, 0.22];
 
 const BREAKABLES: Partial<Record<StaticKind, Breakable>> = {
-  fence: { tough: 138, penalty: 100, major: false },
-  barrels: { tough: 156, penalty: 100, major: false },
-  mailbox: { tough: 102, penalty: 100, major: false },
-  coffee: { tough: 96, penalty: 150, major: false },
-  flowers: { tough: 90, penalty: 100, major: false },
-  gnome: { tough: 78, penalty: 100, major: false },
-  snowman: { tough: 66, penalty: 100, major: false },
-  greenhouse: { tough: 144, penalty: 250, major: false },
-  van: { tough: 258, penalty: 300, major: true },
+  fence: { tough: 97, penalty: 100, major: false },
+  barrels: { tough: 109, penalty: 100, major: false },
+  mailbox: { tough: 71, penalty: 100, major: false },
+  coffee: { tough: 67, penalty: 150, major: false },
+  flowers: { tough: 63, penalty: 100, major: false },
+  gnome: { tough: 55, penalty: 100, major: false },
+  snowman: { tough: 46, penalty: 100, major: false },
+  greenhouse: { tough: 101, penalty: 250, major: false },
+  van: { tough: 181, penalty: 300, major: true },
 };
 
 const DIMS: Partial<Record<StaticKind, [number, number]>> = {
@@ -513,12 +513,12 @@ function pickCargo(inp: GenInput): CargoDef {
 }
 
 function windFor(mi: number, liftIndex: number, rng: Rng, template: Template): number {
-  const ranges: [number, number][] = [[0, 0.08], [0.08, 0.2], [0.28, 0.5], [0.15, 0.32], [0.25, 0.48], [0.4, 0.62]];
+  const ranges: [number, number][] = [[0.04, 0.14], [0.14, 0.3], [0.38, 0.66], [0.24, 0.46], [0.36, 0.64], [0.52, 0.8]];
   if (liftIndex === 0) return 0;
   let [a, b] = ranges[mi];
   if (template === 'roof') b += 0.08;
   if (mi === 5) {
-    const extra = clamp((liftIndex - 15) * 0.015, 0, 0.2);
+    const extra = clamp((liftIndex - 20) * 0.015, 0, 0.2);
     a += extra;
     b += extra;
   }
@@ -644,7 +644,7 @@ export function generateJob(inp: GenInput): Job {
   for (let attempt = 0; attempt < 60; attempt++) {
     const cargo = inp.forceCargo ? cargoById(inp.forceCargo)
       : attempt < 40 ? pickCargo(inp) : rng.pick(CARGO.filter((d) => d.tier === mi + 1));
-    const chromeTighten = mi === 5 ? clamp((liftIndex - 15) * 1.2, 0, 10) : 0;
+    const chromeTighten = mi === 5 ? clamp((liftIndex - 20) * 1.2, 0, 6) : 0;
     const slack = SLACK[mi] - chromeTighten;
     const g: Ctx = { m, mi, cargo, rng, slack, zoneW: cargo.w + slack, nextId: 1, liftIndex };
     let job: Job | null;

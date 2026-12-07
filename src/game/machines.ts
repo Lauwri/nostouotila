@@ -79,7 +79,7 @@ export const MACHINES: readonly MachineDef[] = [
   },
 ];
 
-export const LIFTS_PER_MACHINE = 3;
+export const LIFTS_PER_MACHINE = 4;
 
 /** Koneen indeksi onnistuneiden nostojen määrän perusteella. */
 export function machineIndexForLifts(successes: number): number {

@@ -28,8 +28,8 @@ describe('pisteytys', () => {
   });
 
   it('lisäaika riippuu vaikeudesta ja tarkkuudesta', () => {
-    expect(timeBonus(0, 0, false)).toBe(5);
-    expect(timeBonus(1, 1, true)).toBe(16);
+    expect(timeBonus(0, 0, false)).toBe(3);
+    expect(timeBonus(1, 1, true)).toBe(10);
     expect(timeBonus(0.5, 1, true)).toBeGreaterThan(timeBonus(0.5, 0.2, false));
     expect(timeBonus(1, 0.5, false)).toBeGreaterThan(timeBonus(0, 0.5, false));
   });
@@ -173,14 +173,14 @@ describe('koneiden eteneminen', () => {
     expect(MACHINES.map((m) => m.paint)).toEqual(['green', 'green', 'green', 'pink', 'pinkgreen', 'chrome']);
   });
 
-  it('kone vaihtuu joka kolmannen onnistuneen noston jälkeen ja kromi jää käyttöön', () => {
-    expect(LIFTS_PER_MACHINE).toBe(3);
-    expect([0, 1, 2, 3, 5, 6, 8, 9, 12, 14, 15, 16, 40, 500].map(machineIndexForLifts))
+  it('kone vaihtuu joka neljännen onnistuneen noston jälkeen ja kromi jää käyttöön', () => {
+    expect(LIFTS_PER_MACHINE).toBe(4);
+    expect([0, 1, 3, 4, 7, 8, 11, 12, 16, 19, 20, 21, 40, 500].map(machineIndexForLifts))
       .toEqual([0, 0, 0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 5, 5]);
     const r = new Round();
     const upgrades: number[] = [];
     for (let i = 1; i <= 24; i++) if (r.success(0.5, 1, false).upgraded) upgrades.push(i);
-    expect(upgrades).toEqual([3, 6, 9, 12, 15]);
+    expect(upgrades).toEqual([4, 8, 12, 16, 20]);
     expect(r.machine.name).toBe('Merlo Roto 50.35');
   });
 

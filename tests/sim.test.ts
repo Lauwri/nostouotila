@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Bot } from '../src/game/bot';
 import { CARGO } from '../src/game/cargo';
 import { START_TIME } from '../src/game/round';
+import { LIFTS_PER_MACHINE } from '../src/game/machines';
 import { BONUS_AFTER_LIFTS, BONUS_POINTS, BONUS_TIME, STRAIN_WARN, Sim, STEP, TRANSITION_TIME, type SimEvent } from '../src/game/sim';
 
 /** Ajaa simulaatiota kiintein askelin. Lopettaa, kun `until` palauttaa true. */
@@ -75,8 +76,8 @@ describe('pelisimulaatio', () => {
         return tEnd >= 0;
       },
     });
-    expect(events.filter((e) => e.type === 'success').length).toBe(3);
-    expect(sim.round.lifts).toBe(3);
+    expect(events.filter((e) => e.type === 'success').length).toBe(LIFTS_PER_MACHINE);
+    expect(sim.round.lifts).toBe(LIFTS_PER_MACHINE);
     expect(sim.round.mistakes).toBe(0);
     expect(sim.round.score).toBeGreaterThanOrEqual(100 + 150 + 200);
     expect(sim.machineIndex).toBe(1);
@@ -296,13 +297,13 @@ describe('pelisimulaatio', () => {
 });
 
 describe('rikkoutuva kalusto', () => {
-  it('rauhallinen nostaminen ei rasita konetta', () => {
+  it('rauhallinen nostaminen rasittaa konetta vain vähän', () => {
     const sim = new Sim({ seed: 11 });
     const bot = new Bot(sim);
     sim.startRound(0);
     const ev = run(sim, 60, { bot, until: (e) => e.filter((x) => x.type === 'success').length >= 3 });
     expect(has(ev, 'craneStrain')).toBe(false);
-    expect(sim.craneHp).toBe(100);
+    expect(sim.craneHp).toBeGreaterThan(90);
   });
 
   it('liian kova vauhti rasittaa puomia, varoittaa ja lopulta katkaisee sen: kierros päättyy', () => {
@@ -340,7 +341,7 @@ describe('rikkoutuva kalusto', () => {
     const events: SimEvent[] = [];
     const y = sim.pointer.y - 160;
     for (let i = 0; i < 120 * 1.6; i++) {
-      sim.pointerMove(i < 120 * 0.8 ? 900 : 350, y);
+      sim.pointerMove(i < 120 * 0.4 ? 900 : 350, y);
       sim.step(STEP);
       events.push(...sim.drainEvents());
     }
