@@ -1,7 +1,7 @@
 import { SCENARIO_TITLES } from '../game/jobs';
 import { MACHINES } from '../game/machines';
 import { clamp, lerp, smooth } from '../game/rng';
-import { TRANSITION_TIME, type Sim, type SimEvent } from '../game/sim';
+import { STRAIN_WARN, TRANSITION_TIME, type Sim, type SimEvent } from '../game/sim';
 import { formatEuro } from '../game/round';
 import { debrisColors, drawCargo } from './cargoArt';
 import { FONT, INK, box, circle, glow, groundShadow, line, poly, text, type Ctx } from './draw';
@@ -22,6 +22,9 @@ export class Renderer {
   private snap = true;
   private t = 0;
   private stab = 1;
+  /** Koneen kuntopalkin näytetty arvo ja osuman välähdys. */
+  private craneShownHp = 100;
+  private craneHitT = 0;
   private hookAng = 0;
   private hookVel = 0;
   private lastTipX = 0;
@@ -171,6 +174,13 @@ export class Renderer {
         const tip = this.sim.boom.tip;
         const label = e.reason === 'broken' ? 'KUORMA RIKKI!' : e.reason === 'lost' ? 'KUORMA KARKASI!' : 'VAKAVA VAHINKO!';
         fx.text(label, tip.x, tip.y - 20, '#ff5a4f', 34, 1.6);
+        break;
+      }
+      case 'timePenalty': {
+        // Aikasakko: mitä näyttävämpi moka, sitä isompi ja punaisempi teksti.
+        const size = 30 + e.spectacle * 34;
+        fx.text(`−${e.seconds} s`, e.x, e.y - 70, e.spectacle > 0.6 ? '#ff3b30' : '#ff7a5c', size, 1.4 + e.spectacle);
+        if (e.spectacle > 0.55) fx.addShake(6 + e.spectacle * 10);
         break;
       }
       case 'misplaced': {
@@ -453,6 +463,7 @@ export class Renderer {
     ctx.translate(sim.machineOffsetX, 0);
     groundShadow(ctx, m.chassisLen / 2 - 40, 4, m.chassisLen * 1.5, 0.34);
     drawMachine(ctx, m, pose);
+    this.drawCraneBar(ctx, m, dt);
     ctx.restore();
     // Pakokaasu ja renkaiden pöly
     this.exhaustT -= dt;
@@ -470,6 +481,44 @@ export class Renderer {
       }
       if (moving) this.fx.dust(sim.machineOffsetX + 10, -4, 1, ENVS[sim.envIndex].snow ? '#f4f8fd' : '#cdbfa8', 200);
     }
+  }
+
+  /** Koneen kuntopalkki koneen yläpuolella. Varoittaa punaisena vilkkuen liian rajusta ajosta. */
+  private drawCraneBar(ctx: Ctx, m: (typeof MACHINES)[number], dt: number): void {
+    const sim = this.sim;
+    if (sim.mode !== 'playing' && !sim.craneBroken) return;
+    const hp = clamp(sim.craneHp, 0, 100);
+    if (hp < this.craneShownHp - 3) this.craneHitT = 0.5;
+    this.craneShownHp = hp > this.craneShownHp ? hp : lerp(this.craneShownHp, hp, Math.min(1, dt * 8));
+    this.craneHitT = Math.max(0, this.craneHitT - dt);
+    const warn = sim.strain > STRAIN_WARN * 0.8 && !sim.craneBroken;
+    const k = this.craneShownHp / 100;
+    const bw = 112;
+    const jig = (warn || this.craneHitT > 0) && !this.reduced ? Math.sin(this.t * 60) * 2.5 : 0;
+    let x = -20 - bw / 2 + jig;
+    const y = -m.pivotH - 78;
+    // Kapealla ruudulla kone voi olla osin reunan takana: pidetään palkki näkyvissä.
+    const tr = ctx.getTransform();
+    const leftPx = tr.a * (x - 32) + tr.e;
+    const minPx = 10 * (window.devicePixelRatio || 1);
+    if (leftPx < minPx && tr.a > 0) x += (minPx - leftPx) / tr.a;
+    const flash = warn && Math.sin(this.t * 18) > 0;
+    box(ctx, x - 30, y - 5, bw + 36, 20, 9, flash ? 'rgba(200,30,24,0.92)' : 'rgba(16,21,27,0.82)', null, 0);
+    // Jakoavain-merkki
+    ctx.save();
+    ctx.translate(x - 17, y + 5);
+    ctx.rotate(-0.8);
+    ctx.fillStyle = flash || this.craneHitT > 0 ? '#ffffff' : '#c5ced6';
+    ctx.fillRect(-1.8, -2, 3.6, 11);
+    ctx.beginPath();
+    ctx.arc(0, -4, 4.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = flash ? 'rgba(200,30,24,1)' : '#10151b';
+    ctx.fillRect(-1.6, -9.5, 3.2, 5);
+    ctx.restore();
+    box(ctx, x, y, bw, 10, 5, 'rgba(255,255,255,0.16)', null, 0);
+    if (k > 0.01) box(ctx, x, y, Math.max(10, bw * k), 10, 5, k > 0.6 ? '#3ddc6a' : k > 0.3 ? '#f5c518' : '#ff5a4f', null, 0);
+    if (this.craneHitT > 0) box(ctx, x, y, bw, 10, 5, `rgba(255,255,255,${this.craneHitT})`, null, 0);
   }
 
   /** Koukku, vaijeri ja nostoliinat. */

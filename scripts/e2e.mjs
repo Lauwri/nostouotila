@@ -324,7 +324,7 @@ for (const vp of VIEWPORTS) {
   await page.locator('#againBtn').click();
   await page.waitForTimeout(600);
   st = await state(page);
-  check(vp.name, '"Play again" aloittaa uuden kierroksen heti', st.screen === 'playing' && st.mode === 'playing' && st.score === 0 && st.lifts === 0 && st.mistakes === 0 && st.timeLeft > 178 && st.machine === 0);
+  check(vp.name, '"Play again" aloittaa uuden kierroksen heti', st.screen === 'playing' && st.mode === 'playing' && st.score === 0 && st.lifts === 0 && st.mistakes === 0 && st.timeLeft > 58 && st.machine === 0);
 
   if (vp.full) {
     // --- Liian raju ajo katkaisee puomin: kierros päättyy ja tulosruutu kertoo syyn
@@ -341,7 +341,7 @@ for (const vp of VIEWPORTS) {
       const k = Math.floor((Date.now() - t0) / 550) % 2;
       await pointer.move(k ? a.x : b.x, a.y);
       await page.waitForTimeout(40);
-      if (!sawWarn && await page.locator('#crane.warn').count()) {
+      if (!sawWarn && await page.evaluate(() => window.__game.sim.strain > 0.36)) {
         sawWarn = true;
         await shot('8b-strain');
       }

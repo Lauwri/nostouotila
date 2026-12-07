@@ -2,7 +2,10 @@ import { clamp } from './rng';
 import { MACHINES, machineIndexForLifts } from './machines';
 
 /** Kierroksen säännöt ja pisteytys. Ei riippuvuuksia fysiikkaan tai selaimeen. */
-export const START_TIME = 180;
+export const START_TIME = 60;
+/** Epäonnistumisen aikasakon rajat sekunteina. */
+export const MIN_PENALTY = 2;
+export const MAX_PENALTY = 15;
 export const MAX_ROUND_TIME = 900;
 export const MAX_MISTAKES = 3;
 export const BASE_LIFT_SCORE = 100;
@@ -122,6 +125,19 @@ export class Round {
     this.streak = 0;
     if (this.mistakes >= MAX_MISTAKES) return this.end('mistakes');
     return false;
+  }
+
+  /**
+   * Aikasakko epäonnistumisesta. Mitä näyttävämpi moka, sitä enemmän sekunteja lähtee.
+   * Palauttaa vähennetyt sekunnit. Kierros päättyy, jos aika loppuu.
+   */
+  penalty(seconds: number): number {
+    if (this.over) return 0;
+    const s = Math.round(clamp(seconds, MIN_PENALTY, MAX_PENALTY));
+    const taken = Math.min(s, Math.ceil(this.timeLeft));
+    this.timeLeft = Math.max(0, this.timeLeft - s);
+    if (this.timeLeft <= 0) this.end('time');
+    return taken;
   }
 
   /** Bonuskentän palkinto: rahaa ja lisäaikaa, ei vaikuta nostomäärään eikä komboon. */

@@ -56,14 +56,15 @@ node scripts/serve-dist.mjs   # http://127.0.0.1:4173/peli/
 - **Three screens.** Start (title, best score, `PELAA`), gameplay (score, time, lift number, three mistake
   indicators, machine name, pause, sound, dialogue) and results (score, lifts, highest machine, evaluation,
   `Call a Pro? +358449888937`, `Play again`).
-- **Round.** Starts with 3 minutes. Each successful lift adds time. A round ends when time runs out, after three
+- **Round.** Starts with 1 minute. Each successful lift adds time, and each failure takes time away: a
+  small bump costs 2 s, a spectacular crash (a heavy load flung far or smashed into a wall at speed) up to 15 s. A round ends when time runs out, after three
   serious mistakes (cargo destroyed or lost), or at the 15-minute cap. Cargo that lands outside the zone can be
   picked up again.
 - **Machines.** Every third successful lift upgrades the machine: Merlo P25.6, Panoramic 40.17, Roto 40.17
   (green), Roto 50.26 (pink), Roto 50.30 (pink and green), Roto 50.35 (chrome). Each machine has its own
   environment, cargo set, wind and precision requirements.
 - **Breakable equipment.** Driving too fast with a load, letting it swing wildly or dragging it against an
-  obstacle strains the boom. The crane meter in the HUD shows its condition, the boom groans and glows red as a
+  obstacle strains the boom. A health bar above the machine shows its condition and flashes red under strain, the boom groans and glows red as a
   warning, and when it reaches zero the boom snaps and the round ends with a "Kone hajosi" results screen. Each
   new machine arrives undamaged, and every successful lift repairs a little. Cargo carried into buildings or
   obstacles takes damage at lower speeds than cargo set down, and breaks if hit hard enough.
@@ -136,7 +137,7 @@ __game.sim             // simulation state
 
 - Machine reach, capacity and speed: `src/game/machines.ts`
 - Placement tolerance, assist and wind per machine: `SLACK`, `ASSIST` and `windFor` in `src/game/jobs.ts`
-- Round length, scoring and time bonus: `src/game/round.ts`
+- Round length, scoring, time bonus and failure time penalties: `src/game/round.ts` (spectacle is scored in `timePenalty` callers in `src/game/sim.ts`)
 - Crane strain thresholds and bonus level timing: constants at the top of `src/game/sim.ts`
 - Cargo mass, fragility and wind sensitivity: `src/game/cargo.ts`
 - Dialogue lines: `src/game/dialogue.ts`; results evaluations: `src/ui/evaluations.ts`

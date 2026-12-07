@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Bot } from '../src/game/bot';
 import { CARGO } from '../src/game/cargo';
+import { START_TIME } from '../src/game/round';
 import { BONUS_AFTER_LIFTS, BONUS_POINTS, BONUS_TIME, STRAIN_WARN, Sim, STEP, TRANSITION_TIME, type SimEvent } from '../src/game/sim';
 
 /** Ajaa simulaatiota kiintein askelin. Lopettaa, kun `until` palauttaa true. */
@@ -265,7 +266,7 @@ describe('pelisimulaatio', () => {
     expect(sim.round.lifts).toBe(0);
     expect(sim.round.mistakes).toBe(0);
     expect(sim.round.streak).toBe(0);
-    expect(sim.round.timeLeft).toBe(180);
+    expect(sim.round.timeLeft).toBe(START_TIME);
     expect(sim.machineIndex).toBe(0);
     expect(sim.envIndex).toBe(0);
     expect(sim.phase).toBe('idle');
@@ -290,7 +291,7 @@ describe('pelisimulaatio', () => {
     expect(has(ev, 'say')).toBe(false);
     expect(has(ev, 'roundEnd')).toBe(false);
     expect(sim.round.score).toBe(0);
-    expect(sim.round.timeLeft).toBe(180);
+    expect(sim.round.timeLeft).toBe(START_TIME);
   });
 });
 
@@ -382,6 +383,9 @@ describe('rikkoutuva kalusto', () => {
     expect(has(events, 'cargoBroken')).toBe(true);
     const m = events.find((e) => e.type === 'mistake');
     expect(m && m.type === 'mistake' && m.reason).toBe('broken');
+    // Rikkoutuminen maksaa myös aikaa.
+    const p = events.find((e) => e.type === 'timePenalty');
+    expect(p && p.type === 'timePenalty' && p.seconds).toBeGreaterThanOrEqual(2);
   });
 
   it('uusi kone tulee ehjänä', () => {

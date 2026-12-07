@@ -25,7 +25,7 @@ describe('kuormat', () => {
       expect(c.fragility).toBeGreaterThanOrEqual(0);
       expect(c.fragility).toBeLessThanOrEqual(1);
       expect(breakSpeed(c)).toBeGreaterThan(safeSpeed(c));
-      expect(safeSpeed(c)).toBeGreaterThan(150);
+      expect(safeSpeed(c)).toBeGreaterThan(100);
       expect(cargoById(c.id)).toBe(c);
     }
   });

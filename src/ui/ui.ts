@@ -21,10 +21,6 @@ export interface HudState {
   liftsOnMachine: number;
   mistakes: number;
   multiplier: number;
-  /** Koneen kunto 0–100. */
-  craneHp: number;
-  /** Varoitetaanko liian rajusta ajosta. */
-  craneWarn: boolean;
   /** Bonuskentällä: jäljellä oleva bonusaika, muuten null. */
   bonus: number | null;
 }
@@ -48,9 +44,6 @@ export class UI {
   private mistakes = el('mistakes');
   private hats = Array.from(this.mistakes.querySelectorAll('svg'));
   private combo = el('combo');
-  private crane = el('crane');
-  private craneFill = el('craneFill');
-  private craneShown = { hp: -1, warn: false, band: '' };
   private bubble = el('bubble');
   private bubbleWho = el('bubbleWho');
   private bubbleText = el('bubbleText');
@@ -70,6 +63,7 @@ export class UI {
   private bubbleT = 0;
   private bubblePriority = 0;
   private gainT = 0;
+  private lossT = 0;
   private lastTime = 0;
   private hintText = '';
 
@@ -167,10 +161,15 @@ export class UI {
       this.time.textContent = t;
     }
     if (h.timeLeft > this.lastTime + 1.5) this.gainT = 0.9;
+    if (h.timeLeft < this.lastTime - 1.5) this.lossT = 1;
     this.lastTime = h.timeLeft;
     if (this.gainT > 0) {
       this.gainT -= dt;
       this.time.classList.toggle('gain', this.gainT > 0);
+    }
+    if (this.lossT > 0) {
+      this.lossT -= dt;
+      this.time.classList.toggle('loss', this.lossT > 0);
     }
     const low = h.timeLeft <= 20;
     if (low !== s.low) {
@@ -195,27 +194,6 @@ export class UI {
       s.mistakes = h.mistakes;
       this.hats.forEach((hat, i) => hat.classList.toggle('lost', i < h.mistakes));
       this.mistakes.setAttribute('aria-label', `Vakavat virheet ${h.mistakes}/3`);
-    }
-    const hp = Math.round(h.craneHp);
-    if (hp !== this.craneShown.hp) {
-      if (hp < this.craneShown.hp - 4) {
-        this.crane.classList.remove('hit');
-        void this.crane.offsetWidth;
-        this.crane.classList.add('hit');
-      }
-      this.craneShown.hp = hp;
-      this.craneFill.style.width = `${Math.max(0, hp)}%`;
-      this.crane.setAttribute('aria-label', `Koneen kunto ${hp} %`);
-      const band = hp > 60 ? '' : hp > 30 ? 'mid' : 'low';
-      if (band !== this.craneShown.band) {
-        this.crane.classList.remove('mid', 'low');
-        if (band) this.crane.classList.add(band);
-        this.craneShown.band = band;
-      }
-    }
-    if (h.craneWarn !== this.craneShown.warn) {
-      this.craneShown.warn = h.craneWarn;
-      this.crane.classList.toggle('warn', h.craneWarn);
     }
     if (h.multiplier !== s.mult) {
       const grew = h.multiplier > s.mult;

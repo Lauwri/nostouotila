@@ -407,6 +407,10 @@ export class AudioEngine {
       case 'mistake':
         this.buzzer();
         break;
+      case 'timePenalty':
+        // Nopea laskeva kellonsoitto: sekunnit valuvat pois.
+        for (let i = 0; i < Math.min(5, 1 + Math.round(e.spectacle * 4)); i++) this.tone(880 - i * 90, 0.07, 0.1, 'square', 0.18 + i * 0.07);
+        break;
       case 'misplaced':
         this.tone(330, 0.16, 0.14, 'triangle', 0, { to: 220 });
         break;

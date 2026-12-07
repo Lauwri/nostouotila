@@ -81,15 +81,15 @@ const SLACK = [72, 62, 52, 44, 38, 34];
 const ASSIST = [1, 0.85, 0.7, 0.56, 0.44, 0.34];
 
 const BREAKABLES: Partial<Record<StaticKind, Breakable>> = {
-  fence: { tough: 230, penalty: 100, major: false },
-  barrels: { tough: 260, penalty: 100, major: false },
-  mailbox: { tough: 170, penalty: 100, major: false },
-  coffee: { tough: 160, penalty: 150, major: false },
-  flowers: { tough: 150, penalty: 100, major: false },
-  gnome: { tough: 130, penalty: 100, major: false },
-  snowman: { tough: 110, penalty: 100, major: false },
-  greenhouse: { tough: 240, penalty: 250, major: false },
-  van: { tough: 430, penalty: 300, major: true },
+  fence: { tough: 138, penalty: 100, major: false },
+  barrels: { tough: 156, penalty: 100, major: false },
+  mailbox: { tough: 102, penalty: 100, major: false },
+  coffee: { tough: 96, penalty: 150, major: false },
+  flowers: { tough: 90, penalty: 100, major: false },
+  gnome: { tough: 78, penalty: 100, major: false },
+  snowman: { tough: 66, penalty: 100, major: false },
+  greenhouse: { tough: 144, penalty: 250, major: false },
+  van: { tough: 258, penalty: 300, major: true },
 };
 
 const DIMS: Partial<Record<StaticKind, [number, number]>> = {

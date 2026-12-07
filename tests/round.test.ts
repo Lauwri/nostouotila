@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LIFTS_PER_MACHINE, MACHINES, machineIndexForLifts } from '../src/game/machines';
 import {
   BASE_LIFT_SCORE, MAX_COMBO, MAX_DIFFICULTY_BONUS, MAX_MISTAKES, MAX_ROUND_TIME, PERFECT_BONUS, PROPERTY_PENALTY,
-  Round, START_TIME, comboMultiplier, difficultyBonus, formatEuro, formatTime, gradeFor, liftScore, timeBonus,
+  MAX_PENALTY, MIN_PENALTY, Round, START_TIME, comboMultiplier, difficultyBonus, formatEuro, formatTime, gradeFor, liftScore, timeBonus,
 } from '../src/game/round';
 
 describe('pisteytys', () => {
@@ -48,11 +48,32 @@ describe('pisteytys', () => {
   });
 });
 
-describe('kierroksen tila', () => {
-  it('alkaa kolmesta minuutista tyhjällä pöydällä', () => {
+describe('aikasakko', () => {
+  it('pieni moka maksaa vähän, näyttävä paljon, rajojen sisällä', () => {
     const r = new Round();
-    expect(START_TIME).toBe(180);
-    expect(r.timeLeft).toBe(180);
+    expect(r.penalty(0)).toBe(MIN_PENALTY);
+    expect(r.timeLeft).toBe(60 - MIN_PENALTY);
+    expect(r.penalty(99)).toBe(MAX_PENALTY);
+    expect(r.timeLeft).toBe(60 - MIN_PENALTY - MAX_PENALTY);
+    expect(r.over).toBe(false);
+  });
+
+  it('aika loppuu sakkoon', () => {
+    const r = new Round();
+    r.timeLeft = 4;
+    expect(r.penalty(10)).toBe(4);
+    expect(r.timeLeft).toBe(0);
+    expect(r.over).toBe(true);
+    expect(r.reason).toBe('time');
+    expect(r.penalty(10)).toBe(0);
+  });
+});
+
+describe('kierroksen tila', () => {
+  it('alkaa minuutista tyhjällä pöydällä', () => {
+    const r = new Round();
+    expect(START_TIME).toBe(60);
+    expect(r.timeLeft).toBe(60);
     expect(r.score).toBe(0);
     expect(r.lifts).toBe(0);
     expect(r.mistakes).toBe(0);
@@ -67,7 +88,7 @@ describe('kierroksen tila', () => {
     expect(a.points).toBe(100);
     expect(a.multiplier).toBe(1);
     expect(a.timeAdded).toBeGreaterThan(0);
-    expect(r.timeLeft).toBe(180 + a.timeAdded);
+    expect(r.timeLeft).toBe(60 + a.timeAdded);
     const b = r.success(0, 1, true);
     expect(b.multiplier).toBe(1.5);
     expect(b.points).toBe(225);
@@ -109,7 +130,7 @@ describe('kierroksen tila', () => {
 
   it('aika loppuu: kierros päättyy syystä "time"', () => {
     const r = new Round();
-    expect(r.tick(179)).toBe(false);
+    expect(r.tick(START_TIME - 1)).toBe(false);
     expect(r.tick(2)).toBe(true);
     expect(r.timeLeft).toBe(0);
     expect(r.over).toBe(true);

@@ -2,7 +2,7 @@ import './styles.css';
 import { AudioEngine } from './audio/audio';
 import { Bot } from './game/bot';
 import { LIFTS_PER_MACHINE, MACHINES } from './game/machines';
-import { STRAIN_WARN, Sim, type SimEvent } from './game/sim';
+import { Sim, type SimEvent } from './game/sim';
 import { Store } from './game/storage';
 import { Renderer } from './render/renderer';
 import { UI, type Screen } from './ui/ui';
@@ -278,7 +278,6 @@ function frame(now: number): void {
       score: r.score, timeLeft: r.timeLeft, liftNumber: r.liftNumber, machineIndex: sim.machineIndex,
       liftsOnMachine: r.machineIndex > sim.machineIndex ? LIFTS_PER_MACHINE : r.lifts % LIFTS_PER_MACHINE,
       mistakes: r.mistakes, multiplier: r.multiplier,
-      craneHp: sim.craneHp, craneWarn: sim.strain > STRAIN_WARN * 0.8 && !sim.craneBroken,
       bonus: sim.job?.bonus ? sim.bonusT : null,
     });
     const bonusLive = !!sim.job?.bonus && sim.mode === 'playing' && !sim.sweaterWorn && sim.bonusT > 0;
