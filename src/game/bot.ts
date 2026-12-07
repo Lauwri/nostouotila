@@ -15,6 +15,8 @@ export class Bot {
   private stuckT = 0;
   private landedT = 0;
   private vel = 0;
+  private jamT = 0;
+  private lifting = false;
   attempts = 0;
   giveUps = 0;
 
@@ -52,6 +54,8 @@ export class Bot {
         this.vel = 0;
         this.stuckT = 0;
         this.landedT = 0;
+        this.jamT = 0;
+        this.lifting = false;
         if (sim.pointerDown(this.px, this.py)) this.attempts++;
       }
       return;
@@ -88,14 +92,25 @@ export class Bot {
       const err = z.x - cx;
       const tol = (z.w - c.def.w) / 2;
       const below = cy > need + 16;
-      if (below || (Math.abs(err) < Math.max(4, tol * 0.45) && Math.abs(vx) < 40)) {
+      const landed = c.body.bounds.max.y >= z.y - 3 && Math.hypot(v.x, v.y) * 60 < 30;
+      // Kuorma jäi kiikkiin reunan päälle: nostetaan takaisin ylös ja yritetään uudelleen, kuten ihminenkin tekisi.
+      const hung = !c.taut || cy < this.py - 40 || Math.abs(c.body.angle) > 0.35;
+      if (hung && !landed && !this.lifting && Math.hypot(v.x, v.y) * 60 < 20) this.jamT += h;
+      else this.jamT = 0;
+      if (this.jamT > 0.45) {
+        this.lifting = true;
+        this.jamT = 0;
+      }
+      if (this.lifting) {
+        ty = need - 30;
+        if (cy <= need - 10 && Math.abs(vx) < 40 && Math.abs(c.body.angle) < 0.12) this.lifting = false;
+      } else if (below || (Math.abs(err) < Math.max(4, tol * 0.45) && Math.abs(vx) < 40)) {
         ty = restY + 5;
       } else {
         ty = need;
         this.stuckT += h;
       }
       this.comp = clamp(this.comp + err * 1.6 * h, -90, 90);
-      const landed = c.body.bounds.max.y >= z.y - 3 && Math.hypot(v.x, v.y) * 60 < 30;
       if (landed) this.landedT += h;
       else this.landedT = 0;
       if (this.landedT > 0.12) {

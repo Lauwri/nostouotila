@@ -1,31 +1,10 @@
 import { SPEAKER_NAMES, type Spoken } from '../game/dialogue';
 import { LIFTS_PER_MACHINE, MACHINES } from '../game/machines';
-import { formatEuro, formatTime, gradeFor, type Grade, type RoundSummary } from '../game/round';
+import { formatEuro, formatTime, gradeFor, type RoundSummary } from '../game/round';
 import type { Records, SubmitResult } from '../game/storage';
+import { EVALUATIONS } from './evaluations';
 
 export type Screen = 'start' | 'playing' | 'results';
-
-/** Tulosruudun arviot. Ensimmäinen kustakin ryhmästä on toimeksiannon esimerkkilause. */
-export const EVALUATIONS: Record<Grade, string[]> = {
-  excellent: [
-    'Kyllähän susta vielä kuski tehdään.',
-    'Tuolla otteella pääsee jo oikeisiin töihin.',
-    'Työnjohtaja nyökkäsi. Sen enempää kehuja ei tule.',
-    'Kromi kiiltää ja laskutus kulkee.',
-  ],
-  average: [
-    'Ei voittoa paljon tullut, mutta tulipahan tehtyä.',
-    'Homma hoitui. Tyylipisteistä ei puhuta.',
-    'Ihan ok. Kahvitauko on silti ansaittu.',
-    'Menihän se, kun vähän katsoi sormien läpi.',
-  ],
-  poor: [
-    'Ehkä kannattaa soittaa ammattilaiselle.',
-    'Onneksi tämä oli vain peli.',
-    'Ei se nostaminen niin helppoa olekaan.',
-    'Vakuutusyhtiö pyysi välittämään terveiset.',
-  ],
-};
 
 const REASONS: Record<RoundSummary['reason'], string> = {
   time: 'Aika loppui',
@@ -195,7 +174,7 @@ export class UI {
     }
     if (h.liftsOnMachine !== s.pips) {
       s.pips = h.liftsOnMachine;
-      this.pips.forEach((p, i) => p.classList.toggle('on', i < h.liftsOnMachine % LIFTS_PER_MACHINE));
+      this.pips.forEach((p, i) => p.classList.toggle('on', i < Math.min(h.liftsOnMachine, LIFTS_PER_MACHINE)));
     }
     if (h.mistakes !== s.mistakes) {
       s.mistakes = h.mistakes;

@@ -89,6 +89,8 @@ const normAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 export interface SimOptions {
   seed?: number;
   rand?: () => number;
+  /** Testejä varten: seuraavien nostojen kuormat järjestyksessä. */
+  cargoQueue?: string[];
 }
 
 export class Sim {
@@ -149,9 +151,11 @@ export class Sim {
   private oneMorePending = false;
   private reachT = 0;
   private lastImpactAt = -1;
+  private cargoQueue: string[];
 
   constructor(opts: SimOptions = {}) {
     this.rng = new Rng(opts.seed);
+    this.cargoQueue = opts.cargoQueue ? [...opts.cargoQueue] : [];
     this.humor = new Humor(opts.rand ?? (() => this.rng.next()));
     this.engine = Engine.create({ enableSleeping: false });
     this.engine.gravity.y = 1;
@@ -416,6 +420,7 @@ export class Sim {
     const liftIndex = attract ? this.machineIndex * 3 + 1 + (this.jobCount % 2) : this.round.lifts;
     const job = generateJob({
       machineIndex: this.machineIndex, liftIndex, rng: this.rng, recent: this.recentCargo,
+      forceCargo: this.cargoQueue.shift(),
     });
     this.job = job;
     this.jobCount++;
@@ -425,7 +430,9 @@ export class Sim {
 
     const w = this.engine.world;
     for (const spec of job.statics) {
-      const body = Bodies.rectangle(spec.x, spec.top + spec.h / 2, spec.w, spec.h, { isStatic: true, friction: 0.9 });
+      // Loven seinät ovat liukkaat, jotta kuorma liukuu paikalleen eikä jää kiilaamaan reunan päälle.
+      const friction = spec.kind === 'wall' ? 0.08 : 0.9;
+      const body = Bodies.rectangle(spec.x, spec.top + spec.h / 2, spec.w, spec.h, { isStatic: true, friction });
       const st: StaticRt = { spec, body, x: spec.x, dents: 0, broken: false };
       this.tag(body, { kind: 'static', st });
       this.statics.push(st);
@@ -520,7 +527,8 @@ export class Sim {
     } else {
       this.gust = Math.max(0, this.gust - h * 1.6);
     }
-    this.wind = base * (0.62 + 0.3 * Math.sin(this.time * 0.9 + this.windPhase) + 0.55 * this.gust);
+    // Puuskat tuntuvat, mutta katto pitää huolen siitä, että jokainen nosto pysyy hallittavana.
+    this.wind = clamp(base * (0.62 + 0.3 * Math.sin(this.time * 0.9 + this.windPhase) + 0.5 * this.gust), -0.82, 0.82);
   }
 
   private updateMoves(h: number): void {

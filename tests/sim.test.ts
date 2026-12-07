@@ -1,0 +1,294 @@
+import { describe, expect, it } from 'vitest';
+import { Bot } from '../src/game/bot';
+import { CARGO } from '../src/game/cargo';
+import { Sim, STEP, TRANSITION_TIME, type SimEvent } from '../src/game/sim';
+
+/** Ajaa simulaatiota kiintein askelin. Lopettaa, kun `until` palauttaa true. */
+function run(sim: Sim, seconds: number, opts: { bot?: Bot; until?: (events: SimEvent[]) => boolean; keepTime?: boolean } = {}): SimEvent[] {
+  const all: SimEvent[] = [];
+  const steps = Math.round(seconds / STEP);
+  for (let i = 0; i < steps; i++) {
+    if (opts.keepTime) sim.round.timeLeft = Math.max(sim.round.timeLeft, 120);
+    opts.bot?.step(STEP);
+    sim.step(STEP);
+    const ev = sim.drainEvents();
+    if (ev.length) all.push(...ev);
+    if (opts.until?.(all)) break;
+  }
+  return all;
+}
+
+const has = (events: SimEvent[], type: SimEvent['type']): boolean => events.some((e) => e.type === type);
+
+/** Tarttuu kuormaan ja odottaa, että koukku on kiinni. */
+function grab(sim: Sim): void {
+  run(sim, 1.2);
+  const c = sim.cargo!;
+  expect(sim.pointerDown(c.body.position.x, c.body.position.y)).toBe(true);
+  run(sim, 4, { until: () => sim.phase === 'carrying' });
+  expect(sim.phase).toBe('carrying');
+}
+
+/** Siirtää osoitinta tasaisesti kohti pistettä. */
+function drag(sim: Sim, x: number, y: number, speed = 260): void {
+  let px = sim.pointer.x;
+  let py = sim.pointer.y;
+  for (let i = 0; i < 120 * 30; i++) {
+    const dx = x - px;
+    const dy = y - py;
+    const d = Math.hypot(dx, dy);
+    if (d < 1) break;
+    const s = Math.min(d, speed * STEP);
+    px += (dx / d) * s;
+    py += (dy / d) * s;
+    sim.pointerMove(px, py);
+    sim.step(STEP);
+  }
+  run(sim, 1.5);
+}
+
+describe('pelisimulaatio', () => {
+  it('ensimmäinen nosto on helppo: eurolava, ei esteitä, ei tuulta', () => {
+    const sim = new Sim({ seed: 3 });
+    sim.startRound(0);
+    expect(sim.mode).toBe('playing');
+    expect(sim.job?.cargo.id).toBe('eurolava');
+    expect(sim.job?.wind).toBe(0);
+    expect(sim.job?.move).toBeFalsy();
+    const between = sim.statics.filter((s) => s.x > sim.job!.pickup.x && s.x < sim.zone.x - sim.zone.w / 2);
+    expect(between.length).toBe(0);
+  });
+
+  it('automaattikuski tekee kolme nostoa ja kone vaihtuu enintään kahden sekunnin animaatiolla', () => {
+    const sim = new Sim({ seed: 11 });
+    const bot = new Bot(sim);
+    sim.startRound(0);
+    let tStart = -1;
+    let tEnd = -1;
+    const events = run(sim, 90, {
+      bot,
+      until: (ev) => {
+        const last = ev[ev.length - 1];
+        if (last?.type === 'upgradeStart' && tStart < 0) tStart = sim.time;
+        if (has(ev, 'upgradeEnd') && tEnd < 0) tEnd = sim.time;
+        return tEnd >= 0;
+      },
+    });
+    expect(events.filter((e) => e.type === 'success').length).toBe(3);
+    expect(sim.round.lifts).toBe(3);
+    expect(sim.round.mistakes).toBe(0);
+    expect(sim.round.score).toBeGreaterThanOrEqual(100 + 150 + 200);
+    expect(sim.machineIndex).toBe(1);
+    expect(sim.machine.name).toBe('Merlo Panoramic 40.17');
+    const order = events.filter((e) => e.type.startsWith('upgrade')).map((e) => e.type);
+    expect(order).toEqual(['upgradeStart', 'upgradeSwap', 'upgradeEnd']);
+    expect(TRANSITION_TIME).toBeLessThanOrEqual(2);
+    expect(tEnd - tStart).toBeLessThanOrEqual(2.05);
+    expect(sim.envIndex).toBe(1);
+    expect(sim.job).not.toBeNull();
+  });
+
+  it('jokainen kuormatyyppi on nostettavissa paikalleen omalla koneellaan', () => {
+    const failed: string[] = [];
+    for (const def of CARGO) {
+      const sim = new Sim({ seed: 100 + def.w, cargoQueue: Array(8).fill(def.id) });
+      const bot = new Bot(sim);
+      sim.startRound(0);
+      sim.debugJumpToMachine(def.tier - 1);
+      expect(sim.cargo?.def.id).toBe(def.id);
+      const ev = run(sim, 150, { bot, keepTime: true, until: (e) => has(e, 'success') || has(e, 'roundEnd') });
+      if (!has(ev, 'success')) failed.push(`${def.id} (${sim.job?.template}, vaihe ${sim.phase})`);
+    }
+    expect(failed).toEqual([]);
+  });
+
+  it('särkyvä kuorma hajoaa korkealta pudotessa: vakava virhe ja kombo nollaan', () => {
+    const sim = new Sim({ seed: 5, cargoQueue: ['ikkuna', 'ikkuna', 'ikkuna'] });
+    sim.startRound(0);
+    sim.debugJumpToMachine(2);
+    sim.round.streak = 3;
+    grab(sim);
+    drag(sim, sim.pointer.x, sim.pointer.y - 330);
+    sim.pointerUp();
+    const ev = run(sim, 6, { until: (e) => has(e, 'mistake') });
+    expect(has(ev, 'release')).toBe(true);
+    expect(has(ev, 'cargoBroken')).toBe(true);
+    const m = ev.find((e) => e.type === 'mistake');
+    expect(m && m.type === 'mistake' && m.reason).toBe('broken');
+    expect(sim.round.mistakes).toBe(1);
+    expect(sim.round.streak).toBe(0);
+    expect(sim.round.lifts).toBe(6);
+    // peli jatkuu uudella kuormalla
+    run(sim, 4, { until: () => sim.phase === 'idle' && !!sim.cargo });
+    expect(sim.mode).toBe('playing');
+    expect(sim.cargo).not.toBeNull();
+  });
+
+  it('kolme vakavaa virhettä päättää kierroksen', () => {
+    const sim = new Sim({ seed: 9, cargoQueue: Array(8).fill('parvekelasit') });
+    sim.startRound(0);
+    sim.debugJumpToMachine(2);
+    let ended: SimEvent[] = [];
+    for (let n = 0; n < 3; n++) {
+      run(sim, 6, { until: () => sim.phase === 'idle' && !!sim.cargo });
+      grab(sim);
+      drag(sim, sim.pointer.x, sim.pointer.y - 330);
+      sim.pointerUp();
+      ended = run(sim, 8, { until: (e) => has(e, n === 2 ? 'roundEnd' : 'mistake') });
+      expect(sim.round.mistakes).toBe(n + 1);
+    }
+    const end = ended.find((e) => e.type === 'roundEnd');
+    expect(end && end.type === 'roundEnd' && end.summary.reason).toBe('mistakes');
+    expect(sim.mode).toBe('over');
+    expect(sim.round.over).toBe(true);
+    expect(sim.pointerDown(0, 0)).toBe(false);
+    // pelin jälkeen ei synny uusia tehtäviä
+    expect(has(run(sim, 5), 'jobStart')).toBe(false);
+  });
+
+  it('ohi laskettu ehjä kuorma jää pelattavaksi ja sen voi nostaa uudelleen', () => {
+    const sim = new Sim({ seed: 21 });
+    const bot = new Bot(sim);
+    sim.startRound(0);
+    const body = sim.cargo!.body;
+    grab(sim);
+    const c = sim.cargo!;
+    const missX = (sim.job!.pickup.x + sim.zone.x - sim.zone.w / 2 - c.def.w / 2) / 2;
+    expect(Math.abs(missX - sim.zone.x)).toBeGreaterThan(sim.zone.w / 2);
+    drag(sim, sim.pointer.x, sim.pointer.y - 70, 160);
+    drag(sim, missX, sim.pointer.y, 160);
+    drag(sim, missX, -c.def.h / 2 + 4, 120);
+    sim.pointerUp();
+    const ev = run(sim, 8, { until: (e) => has(e, 'misplaced') || has(e, 'success') || has(e, 'mistake') });
+    expect(has(ev, 'misplaced')).toBe(true);
+    expect(sim.round.mistakes).toBe(0);
+    expect(sim.round.lifts).toBe(0);
+    expect(sim.phase).toBe('idle');
+    expect(sim.cargo!.body).toBe(body);
+    expect(sim.canGrab()).toBe(true);
+    const ev2 = run(sim, 40, { bot, until: (e) => has(e, 'success') });
+    expect(has(ev2, 'success')).toBe(true);
+    expect(sim.round.lifts).toBe(1);
+  });
+
+  it('keskeytynyt kosketus ei pudota kuormaa: ote jää odottamaan', () => {
+    const sim = new Sim({ seed: 4 });
+    sim.startRound(0);
+    grab(sim);
+    drag(sim, sim.pointer.x, sim.pointer.y - 120, 200);
+    sim.pointerCancel();
+    const ev = run(sim, 2);
+    expect(has(ev, 'release')).toBe(false);
+    expect(sim.phase).toBe('carrying');
+    expect(sim.latched).toBe(true);
+    expect(sim.cargo!.attached).toBe(true);
+    expect(sim.cargo!.body.bounds.max.y).toBeLessThan(-40);
+    // uusi painallus mistä tahansa jatkaa nostoa
+    expect(sim.pointerDown(sim.cargo!.body.position.x + 300, -500)).toBe(true);
+    expect(sim.latched).toBe(false);
+    sim.pointerUp();
+    expect(has(run(sim, 0.5), 'release')).toBe(true);
+  });
+
+  it('aika loppuu: varoitus 20 sekunnin kohdalla ja kierros päättyy', () => {
+    const sim = new Sim({ seed: 2 });
+    sim.startRound(0);
+    sim.round.timeLeft = 20.4;
+    const warn = run(sim, 1);
+    expect(warn.filter((e) => e.type === 'timeLow').length).toBe(1);
+    sim.round.timeLeft = 0.3;
+    const ev = run(sim, 1);
+    const end = ev.find((e) => e.type === 'roundEnd');
+    expect(end && end.type === 'roundEnd' && end.summary.reason).toBe('time');
+    expect(sim.mode).toBe('over');
+    expect(sim.round.timeLeft).toBe(0);
+  });
+
+  it('tauko pysäyttää ajan, fysiikan ja ohjauksen', () => {
+    const sim = new Sim({ seed: 2 });
+    sim.startRound(0);
+    sim.update(0.5);
+    const t = sim.time;
+    const left = sim.round.timeLeft;
+    sim.paused = true;
+    sim.update(0.5);
+    sim.update(0.5);
+    expect(sim.time).toBe(t);
+    expect(sim.round.timeLeft).toBe(left);
+    expect(sim.pointerDown(sim.cargo!.body.position.x, sim.cargo!.body.position.y)).toBe(false);
+    sim.paused = false;
+    sim.update(0.5);
+    expect(sim.time).toBeGreaterThan(t);
+  });
+
+  it('kiinteä aika-askel: ruudunpäivitysnopeus ei muuta pelin kulkua', () => {
+    const a = new Sim({ seed: 8 });
+    const b = new Sim({ seed: 8 });
+    a.startRound(0);
+    b.startRound(0);
+    for (let i = 0; i < 60; i++) a.update(1 / 30);
+    for (let i = 0; i < 288; i++) b.update(1 / 144);
+    expect(Math.abs(a.time - b.time)).toBeLessThanOrEqual(STEP * 2);
+    expect(Math.abs(a.round.timeLeft - b.round.timeLeft)).toBeLessThanOrEqual(STEP * 2);
+    // pitkä katkos (esim. taustalla ollut välilehti) ei aiheuta aikahyppyä
+    const before = a.time;
+    a.update(30);
+    expect(a.time - before).toBeLessThanOrEqual(0.12);
+  });
+
+  it('sama siemen tuottaa saman pelin', () => {
+    const play = (): [number, number, number] => {
+      const sim = new Sim({ seed: 77 });
+      const bot = new Bot(sim);
+      sim.startRound(0);
+      run(sim, 45, { bot });
+      return [sim.round.lifts, sim.round.score, Math.round(sim.round.timeLeft * 100)];
+    };
+    expect(play()).toEqual(play());
+  });
+
+  it('uusi kierros nollaa kaiken', () => {
+    const sim = new Sim({ seed: 6 });
+    const bot = new Bot(sim);
+    sim.startRound(0);
+    run(sim, 40, { bot });
+    expect(sim.round.lifts).toBeGreaterThan(2);
+    sim.round.timeLeft = 0.1;
+    run(sim, 1);
+    expect(sim.mode).toBe('over');
+    sim.startRound(sim.round.score);
+    const ev = sim.drainEvents();
+    expect(has(ev, 'roundStart')).toBe(true);
+    expect(sim.mode).toBe('playing');
+    expect(sim.round.score).toBe(0);
+    expect(sim.round.lifts).toBe(0);
+    expect(sim.round.mistakes).toBe(0);
+    expect(sim.round.streak).toBe(0);
+    expect(sim.round.timeLeft).toBe(180);
+    expect(sim.machineIndex).toBe(0);
+    expect(sim.envIndex).toBe(0);
+    expect(sim.phase).toBe('idle');
+    expect(sim.job?.cargo.id).toBe('eurolava');
+    expect(sim.paused).toBe(false);
+  });
+
+  it('ennätyksen ylitys ilmoitetaan kerran kierroksessa', () => {
+    const sim = new Sim({ seed: 12 });
+    const bot = new Bot(sim);
+    sim.startRound(120);
+    const ev = run(sim, 60, { bot, until: (e) => e.filter((x) => x.type === 'success').length >= 3 });
+    expect(ev.filter((e) => e.type === 'record').length).toBe(1);
+  });
+
+  it('demotila pyörii ilman pisteitä, virheitä tai repliikkejä', () => {
+    const sim = new Sim({ seed: 15 });
+    const bot = new Bot(sim);
+    sim.startAttract();
+    const ev = run(sim, 40, { bot });
+    expect(ev.filter((e) => e.type === 'success').length).toBeGreaterThan(1);
+    expect(has(ev, 'say')).toBe(false);
+    expect(has(ev, 'roundEnd')).toBe(false);
+    expect(sim.round.score).toBe(0);
+    expect(sim.round.timeLeft).toBe(180);
+  });
+});

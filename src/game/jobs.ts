@@ -120,6 +120,8 @@ export interface GenInput {
   rng: Rng;
   /** Viimeksi nähdyt kuormat, joita vältetään. */
   recent?: readonly string[];
+  /** Testejä varten: pakottaa tietyn kuorman. */
+  forceCargo?: string;
 }
 
 interface Ctx {
@@ -384,7 +386,8 @@ function tplPedestal(g: Ctx): Job | null {
   const rH = rangeAt(g, H);
   const r0 = rangeAt(g, 0);
   if (!rH || !r0) return null;
-  const pw = Math.max(66, Math.round(cargo.w * 0.62));
+  // Korkea kuorma tarvitsee leveämmän jalustan pysyäkseen pystyssä.
+  const pw = Math.max(66, Math.round(cargo.w * (cargo.h > cargo.w * 1.2 ? 0.9 : 0.62)));
   const job = baseJob(g, 'pedestal');
   job.zone.kind = 'pedestal';
   job.zone.y = -H;
@@ -602,7 +605,8 @@ export function generateJob(inp: GenInput): Job {
   const { rng, liftIndex } = inp;
   const first = liftIndex === mi * 3;
   for (let attempt = 0; attempt < 60; attempt++) {
-    const cargo = attempt < 40 ? pickCargo(inp) : rng.pick(CARGO.filter((d) => d.tier === mi + 1));
+    const cargo = inp.forceCargo ? cargoById(inp.forceCargo)
+      : attempt < 40 ? pickCargo(inp) : rng.pick(CARGO.filter((d) => d.tier === mi + 1));
     const chromeTighten = mi === 5 ? clamp((liftIndex - 15) * 1.2, 0, 10) : 0;
     const slack = SLACK[mi] - chromeTighten;
     const g: Ctx = { m, mi, cargo, rng, slack, zoneW: cargo.w + slack, nextId: 1, liftIndex };
@@ -619,7 +623,8 @@ export function generateJob(inp: GenInput): Job {
     finish(g, job);
     if (validateJob(job, m).length === 0) return job;
   }
-  const cargo = liftIndex === 0 ? cargoById('eurolava') : CARGO.filter((d) => d.tier === mi + 1)[0];
+  const cargo = inp.forceCargo ? cargoById(inp.forceCargo)
+    : liftIndex === 0 ? cargoById('eurolava') : CARGO.filter((d) => d.tier === mi + 1)[0];
   const slack = SLACK[mi];
   const g: Ctx = { m, mi, cargo, rng, slack, zoneW: cargo.w + slack, nextId: 1, liftIndex };
   return finish(g, simpleFallback(g));

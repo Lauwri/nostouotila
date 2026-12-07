@@ -72,11 +72,11 @@ export const CARGO: readonly CargoDef[] = [
   c('kaivonrengas', 'Kaivonrengas', 5, 124, 84, 1700, 0.5, 0.15, 'concrete', 0.5, { stackable: true }),
   // Taso 6 – Chrome King
   c('lehma', 'Jättilehmä', 6, 270, 196, 3000, 0.5, 0.6, 'plastic', 0.8, { quip: 'lehma' }),
-  c('joulukuusi', 'Jättijoulukuusi', 6, 190, 320, 2200, 0.45, 0.72, 'wood', 0.95, { quip: 'kuusi' }),
+  c('joulukuusi', 'Jättijoulukuusi', 6, 190, 320, 2200, 0.45, 0.55, 'wood', 0.95, { quip: 'kuusi' }),
   c('huvivene', 'Huvivene', 6, 330, 130, 5200, 0.45, 0.6, 'plastic', 0.85, { quip: 'vene' }),
-  c('ankka', 'Jättikumiankka', 6, 230, 220, 1500, 0.3, 1.0, 'plastic', 0.85, { quip: 'ankka' }),
+  c('ankka', 'Jättikumiankka', 6, 230, 220, 1500, 0.3, 0.8, 'plastic', 0.85, { quip: 'ankka' }),
   c('kahvikuppi', 'Jättikahvikuppi', 6, 210, 176, 3600, 0.7, 0.5, 'concrete', 0.9, { quip: 'kuppi' }),
-  c('tonttu', 'Jättitonttu', 6, 160, 290, 2600, 0.55, 0.7, 'concrete', 0.95, { quip: 'tonttu' }),
+  c('tonttu', 'Jättitonttu', 6, 160, 290, 2600, 0.55, 0.5, 'concrete', 0.95, { quip: 'tonttu' }),
   c('hirvi', 'Hirvipatsas', 6, 270, 250, 4200, 0.45, 0.5, 'metal', 0.9, { quip: 'hirvi' }),
   c('grillikioski', 'Grillikioski', 6, 230, 180, 3400, 0.4, 0.6, 'metal', 0.8, { quip: 'kioski' }),
 ];

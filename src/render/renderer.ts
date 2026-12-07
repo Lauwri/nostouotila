@@ -101,7 +101,7 @@ export class Renderer {
     const availH = this.vh - padT - padB;
     const s = clamp(Math.min(availW / bw, availH / bh), 0.1, 1.2);
     const free = Math.max(0, availH - bh * s);
-    const gy = padT + -b.minY * s + free * (portrait ? 0.62 : 0.75);
+    const gy = padT + -b.minY * s + free * (portrait ? 0.8 : 0.75);
     const x = (minX + maxX) / 2;
     if (this.snap) {
       this.cam.x = x;
@@ -533,7 +533,7 @@ export class Renderer {
         ctx.fill();
       }
     }
-    const cx = clamp(x0 + bandW / 2 + slant / 2, vw * 0.3, vw * 0.7);
+    const cx = vw / 2;
     text(ctx, 'UUSI KONE', cx, vh / 2 - size * 1.05, size * 0.42, '#f5c518', 'center', 900);
     ctx.font = `900 ${size}px ${FONT}`;
     const tw = ctx.measureText(name).width;

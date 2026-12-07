@@ -178,13 +178,23 @@ function drawBoom(ctx: Ctx, m: MachineDef, pose: MachinePose, pal: Pal, chrome: 
   ctx.rect(-10, -T0 / 2, base - 4, T0);
   ctx.clip();
   const deco = chrome ? '#10151b' : '#ffffff';
-  // Yritysnimi jatkeen ulkopäähän, jossa se näkyy ohjaamon takaa; mallinimi vain jos tilaa riittää.
-  ctx.font = `900 ${T0 * 0.5}px ${FONT}`;
-  const labelW = ctx.measureText('NOSTOPALVELU UOTILA').width;
-  text(ctx, 'NOSTOPALVELU UOTILA', base - 22, 1, T0 * 0.5, deco, 'right', 900);
-  if (base - 22 - labelW - 16 > tx + 40) {
-    ctx.globalAlpha = 0.85;
-    text(ctx, m.short, base - 22 - labelW - 16, 1, T0 * 0.34, deco, 'right', 800);
+  // Yritysnimi jatkeen ulkopäähän. Alkuosa häivytetään, kun puomi on matalalla ohjaamon takana,
+  // jottei teksti katkea kesken sanan.
+  const big = T0 * 0.56;
+  ctx.font = `900 ${big}px ${FONT}`;
+  const wU = ctx.measureText('UOTILA').width;
+  text(ctx, 'UOTILA', base - 20, 1, big, deco, 'right', 900);
+  const rise = Math.max(0, Math.min(1, (pose.ang - 0.2) / 0.16));
+  if (rise > 0) {
+    ctx.globalAlpha = rise;
+    text(ctx, 'NOSTOPALVELU', base - 20 - wU - big * 0.3, 1, big * 0.8, deco, 'right', 800);
+    ctx.font = `800 ${big * 0.8}px ${FONT}`;
+    const wN = ctx.measureText('NOSTOPALVELU').width;
+    const left = base - 20 - wU - big * 0.3 - wN - 18;
+    if (left > tx + 50) {
+      ctx.globalAlpha = rise * 0.8;
+      text(ctx, m.short, left, 1, T0 * 0.34, deco, 'right', 800);
+    }
   }
   ctx.restore();
   // Puomin pää: nostopää ja koukun kiinnitys
