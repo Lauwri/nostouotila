@@ -11,6 +11,9 @@ import { drawMachine, exhaustPoint, type MachinePose } from './machine';
 import { drawStatic, drawZone, staticDebris } from './scenery';
 
 /** Kamera, piirtojärjestys ja tehosteiden kytkentä pelitapahtumiin. */
+/** Puhelimella toteutuva osuus kameran seuraamisesta ja zoomista (70 % vähemmän). */
+const MOBILE_CAMERA = 0.3;
+
 export class Renderer {
   readonly fx = new Fx();
   private weather = new WeatherFx();
@@ -22,6 +25,8 @@ export class Renderer {
   private snap = true;
   private t = 0;
   private stab = 1;
+  /** Puhelimen kameran lähtörajaus nykyiselle nostolle. */
+  private mobileBase: { x: number; gy: number; s: number } | null = null;
   /** Koneen kuntopalkin näytetty arvo ja osuman välähdys. */
   private craneShownHp = 100;
   private craneHitT = 0;
@@ -76,7 +81,13 @@ export class Renderer {
     return this.vh > this.vw * 1.05;
   }
 
-  private updateCamera(dt: number): void {
+  /** Puhelimen kokoinen ruutu: pysty tai matala vaaka. */
+  private get mobile(): boolean {
+    return this.portrait || this.vh < 560 || this.vw < 560;
+  }
+
+  /** Kameran rajaus. Lähikuvassa rajataan koukussa olevan kuorman ja kohteen ympärille. */
+  private frameFor(close: boolean): { x: number; gy: number; s: number } {
     const b = this.sim.focusBounds();
     const portrait = this.portrait;
     const padT = portrait ? 118 : Math.min(84, this.vh * 0.2);
@@ -87,9 +98,7 @@ export class Renderer {
     let maxX = b.maxX;
     const sim = this.sim;
     const c = sim.cargo;
-    const close = portrait && !!c && c.everAttached && sim.phase !== 'idle' && sim.phase !== 'transition' && sim.mode !== 'over';
     if (close && c) {
-      // Kapealla näytöllä lähikuva: kun kuorma on koukussa, rajataan kuorman ja kohteen ympärille.
       const cb = c.body.bounds;
       const lo = Math.min(cb.min.x, sim.zone.x - sim.zone.w / 2) - 70;
       const hi = Math.max(cb.max.x, sim.zone.x + sim.zone.w / 2) + 70;
@@ -106,7 +115,25 @@ export class Renderer {
     const s = clamp(Math.min(availW / bw, availH / bh), 0.1, 1.2);
     const free = Math.max(0, availH - bh * s);
     const gy = padT + -b.minY * s + free * (portrait ? 0.8 : 0.75);
-    const x = (minX + maxX) / 2;
+    return { x: (minX + maxX) / 2, gy, s };
+  }
+
+  private updateCamera(dt: number): void {
+    const sim = this.sim;
+    const c = sim.cargo;
+    const close = this.portrait && !!c && c.everAttached && sim.phase !== 'idle' && sim.phase !== 'transition' && sim.mode !== 'over';
+    let { x, gy, s } = this.frameFor(close);
+    if (this.mobile) {
+      // Puhelimella kamera liikkuu ja zoomaa 70 % vähemmän: noston aikana vain 30 % siirtymästä
+      // noston alun kokonaiskuvasta kohti lähikuvaa tai irtokuorman perään toteutuu.
+      if (!this.mobileBase || sim.phase === 'idle' || sim.phase === 'transition' || this.snap) this.mobileBase = this.frameFor(false);
+      const base = this.mobileBase;
+      x = base.x + (x - base.x) * MOBILE_CAMERA;
+      gy = base.gy + (gy - base.gy) * MOBILE_CAMERA;
+      s = base.s + (s - base.s) * MOBILE_CAMERA;
+    } else {
+      this.mobileBase = null;
+    }
     if (this.snap) {
       this.cam.x = x;
       this.cam.gy = gy;
