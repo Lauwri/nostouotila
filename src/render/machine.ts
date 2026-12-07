@@ -18,6 +18,10 @@ export interface MachinePose {
   loadFrac: number;
   overloaded: boolean;
   working: boolean;
+  /** Murtuneen puomin taittuma (rad). */
+  kink?: number;
+  /** Puomin rasitus: punainen hehku nivelessä. */
+  strain?: number;
 }
 
 interface Pal {
@@ -153,6 +157,7 @@ function drawBoom(ctx: Ctx, m: MachineDef, pose: MachinePose, pal: Pal, chrome: 
   const n = m.sections;
   const base = m.boomMin * 0.95;
   const end = pose.len - 4;
+  const kink = pose.kink ?? 0;
   ctx.save();
   ctx.translate(0, -m.pivotH);
   ctx.rotate(-pose.ang);
@@ -164,12 +169,22 @@ function drawBoom(ctx: Ctx, m: MachineDef, pose: MachinePose, pal: Pal, chrome: 
     const s = Math.max(sPrev, -22);
     if (e - s < 4) continue;
     const p: Pal = i === 0 ? pal : { ...pal, main: shade(pal.main, chrome ? -0.08 * i : -0.07 * i), light: shade(pal.light, -0.05 * i) };
+    ctx.save();
+    if (i > 0) kinkAt(ctx, base, kink);
     rr(ctx, s, -th / 2, e - s, th, 3);
     paintBody(ctx, p, chrome, -th / 2, th / 2, pose.t + i, s, e);
     // Liukupalat ja kaulus jatkeen päässä
     box(ctx, e - 9, -th / 2 - 2, 9, th + 4, 2, '#252b33', pal.line, 2);
     line(ctx, s + 8, -th / 2 + 4, e - 14, -th / 2 + 4, 'rgba(255,255,255,0.28)', 2);
     line(ctx, s + 8, th / 2 - 4, e - 14, th / 2 - 4, 'rgba(0,0,0,0.22)', 2);
+    ctx.restore();
+  }
+  if (kink > 0.01) {
+    // Repeytynyt murtokohta
+    ctx.fillStyle = '#1c2026';
+    poly(ctx, [base - 14, -T0 / 2 - 2, base - 2, -T0 * 0.2, base - 10, 0, base + 2, T0 * 0.25, base - 12, T0 / 2 + 2, base - 22, 0]);
+    ctx.fill();
+    line(ctx, base - 18, -T0 * 0.3, base - 6, T0 * 0.3, '#ff9d2e', 2);
   }
   // Teippaukset uloimmassa osassa
   const tx = Math.max(60, base * 0.2);
@@ -198,15 +213,28 @@ function drawBoom(ctx: Ctx, m: MachineDef, pose: MachinePose, pal: Pal, chrome: 
   }
   ctx.restore();
   // Puomin pää: nostopää ja koukun kiinnitys
+  ctx.save();
+  kinkAt(ctx, base, kink);
   const hx = pose.len;
   poly(ctx, [hx - 26, -T0 * 0.36, hx - 4, -T0 * 0.42, hx + 8, -4, hx + 8, 8, hx - 8, T0 * 0.5, hx - 26, T0 * 0.36]);
   fillStroke(ctx, '#3a424d', pal.line, 2.5);
   circle(ctx, hx, 2, 7, '#aab4bf', pal.line, 2);
   circle(ctx, hx, 2, 2.5, '#1c2026', null);
+  ctx.restore();
   // Nivel
+  const st = pose.strain ?? 0;
+  if (st > 0.3) glow(ctx, 0, 0, T0 * 2.2, '#ff3b30', Math.min(0.75, (st - 0.3) * 0.9) * (0.6 + 0.4 * Math.sin(pose.t * 18)));
   circle(ctx, 0, 0, T0 * 0.46, '#39414b', pal.line, 2.5);
   circle(ctx, 0, 0, T0 * 0.2, '#aab4bf', pal.line, 1.5);
   ctx.restore();
+}
+
+/** Kiertää piirtoa puomin murtokohdan ympäri (ulommat jatkeet roikkuvat). */
+function kinkAt(ctx: Ctx, base: number, kink: number): void {
+  if (kink <= 0) return;
+  ctx.translate(base, 0);
+  ctx.rotate(kink);
+  ctx.translate(-base, 0);
 }
 
 function cylinder(ctx: Ctx, ax: number, ay: number, bx: number, by: number, w: number, lineCol: string): void {

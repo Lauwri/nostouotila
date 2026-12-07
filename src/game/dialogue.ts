@@ -21,7 +21,7 @@ export type HumorEvent =
   | 'idle' | 'van' | 'customerMove' | 'lastLift' | 'oneMore' | 'slot' | 'roof' | 'stack'
   | 'clutter' | 'absurd' | 'lehma' | 'kuusi' | 'ankka' | 'vene' | 'sauna' | 'vessa'
   | 'kuppi' | 'tonttu' | 'hirvi' | 'kioski' | 'iv' | 'recover' | 'lost' | 'lastChance'
-  | 'swing' | 'gameOver' | 'timeUp';
+  | 'swing' | 'gameOver' | 'timeUp' | 'craneStrain' | 'craneLow' | 'craneBreak' | 'scrape';
 
 export interface Line {
   who: Speaker;
@@ -266,6 +266,31 @@ export const LINES: Record<HumorEvent, readonly Line[]> = {
     L('tj', 'Työaika loppu. Lapio maahan.'),
     L('raksa', 'Kello löi. Loput huomenna, tai joku muu.'),
   ],
+  craneStrain: [
+    L('tj', 'Hiljempaa! Kone natisee.'),
+    L('raksa', 'Kuulitko tuon? Puomi valittaa.'),
+    L('tj', 'Ei tämä ole ralli. Rauhallisesti.'),
+    L('naapuri', 'Tuo ääni ei kuulostanut hyvältä.'),
+    L('tj', 'Pehmeästi! Rauta väsyy.'),
+  ],
+  craneLow: [
+    L('tj', 'Vielä yksi tuollainen niin puomi on poikki.'),
+    L('raksa', 'Nivelestä nousee jo savua.'),
+    L('tj', 'Vuokrakone, muista se.'),
+  ],
+  craneBreak: [
+    L('tj', 'No nyt se meni. Puomi poikki.'),
+    L('raksa', 'Kyllä se nousi... ja sitten se ei enää noussut.'),
+    L('tj', 'Soitetaanko vakuutusyhtiöön vai Uotilalle?'),
+    L('naapuri', 'Minä kuvasin kaiken.'),
+    L('asiakas', 'Laskutatteko tästäkin?'),
+  ],
+  scrape: [
+    L('raksa', 'Seinä tuli vastaan.'),
+    L('tj', 'Älä hinkkaa sitä seinään!'),
+    L('asiakas', 'Toi jätti jäljen.'),
+    L('raksa', 'Kolahti. Kuorma ei tykännyt.'),
+  ],
 };
 
 export const ALL_EVENTS = Object.keys(LINES) as HumorEvent[];
@@ -275,11 +300,12 @@ export const TOTAL_LINES = ALL_EVENTS.reduce((n, e) => n + LINES[e].length, 0);
 const COOLDOWN: Partial<Record<HumorEvent, number>> = {
   overload: 14, swing: 16, idle: 18, wind: 25, rain: 40, snow: 40, good: 0, perfect: 0,
   propDamage: 3, drop: 4, nearMiss: 3, misplaced: 3, recover: 12, timeLow: 30,
+  craneStrain: 8, craneLow: 20, scrape: 6,
 };
 
 /** Tärkeät repliikit ohittavat yleisen hiljaisen hetken. */
 const PRIORITY: Partial<Record<HumorEvent, number>> = {
-  break: 3, breakGlass: 3, gameOver: 5, timeUp: 5, record: 4, newMachine: 3, machine2: 3,
+  break: 3, breakGlass: 3, gameOver: 5, timeUp: 5, craneBreak: 6, craneLow: 4, craneStrain: 3, record: 4, newMachine: 3, machine2: 3,
   machine3: 3, machine4: 3, machine5: 3, machine6: 3, pinkPraise: 4, oneMore: 4, lastLift: 3,
   van: 3, customerMove: 3, vanHit: 3, coffeeHit: 3, lost: 3, lastChance: 4, perfect: 2,
   firstSuccess: 3, propDamage: 2, combo5: 3,

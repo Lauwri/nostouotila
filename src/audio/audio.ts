@@ -38,6 +38,7 @@ export class AudioEngine {
   private step = 0;
   private musicOn = false;
   private beepT = 0;
+  private creakT = 0;
   private lastImpact = 0;
   private seed = 12345;
 
@@ -334,6 +335,27 @@ export class AudioEngine {
     this.tone(55, 1.0, 0.4, 'sawtooth', 0.1, { to: 110, attack: 0.3 });
   }
 
+  private creak(k: number): void {
+    const f = 90 + Math.random() * 60;
+    this.tone(f, 0.35, 0.1 + 0.12 * k, 'sawtooth', 0, { to: f * 0.62, attack: 0.05 });
+    this.noise(0.3, 0.06 + 0.08 * k, 'bandpass', 900 + Math.random() * 700, 6, 0, 500);
+  }
+
+  private groan(): void {
+    this.tone(70, 0.9, 0.3, 'sawtooth', 0, { to: 42, attack: 0.08 });
+    this.tone(104, 0.7, 0.16, 'square', 0.05, { to: 66, attack: 0.08 });
+    this.noise(0.6, 0.12, 'bandpass', 1300, 5, 0, 600);
+  }
+
+  private snap(): void {
+    this.noise(0.08, 0.6, 'highpass', 2000);
+    this.tone(1900, 0.12, 0.25, 'square', 0, { to: 400 });
+    this.crash('metal');
+    this.tone(48, 1.4, 0.55, 'sine', 0.05, { to: 28 });
+    this.noise(1.4, 0.32, 'lowpass', 900, 0.7, 0.15, 120);
+    for (let i = 0; i < 6; i++) this.impact('metal', 500 + Math.random() * 400);
+  }
+
   private buzzer(): void {
     this.tone(196, 0.36, 0.26, 'sawtooth', 0, { to: 110 });
     this.tone(139, 0.42, 0.26, 'square', 0.03, { to: 78 });
@@ -395,6 +417,16 @@ export class AudioEngine {
         this.clunk(1.2);
         this.noise(0.4, 0.2, 'lowpass', 900, 0.7, 0, 200);
         break;
+      case 'craneStrain':
+        this.groan();
+        break;
+      case 'craneDamage':
+        this.impact('metal', 600);
+        this.groan();
+        break;
+      case 'craneBreak':
+        this.snap();
+        break;
       case 'timeLow':
         this.tone(880, 0.1, 0.16, 'square');
         this.tone(880, 0.1, 0.16, 'square', 0.18);
@@ -423,7 +455,7 @@ export class AudioEngine {
    */
   update(dt: number, s: {
     boomSpeed: number; load: number; drive: boolean; overloaded: boolean; wind: number;
-    weather: 'clear' | 'rain' | 'snow'; machineIndex: number; quiet: boolean;
+    weather: 'clear' | 'rain' | 'snow'; machineIndex: number; quiet: boolean; strain: number;
   }): void {
     const ac = this.ac;
     if (!ac || !this.active) return;
@@ -447,6 +479,17 @@ export class AudioEngine {
     this.windGain.gain.setTargetAtTime(0.012 + w * 0.13, t, 0.4);
     this.windFilter.frequency.setTargetAtTime(320 + w * 500, t, 0.4);
     this.rainGain.gain.setTargetAtTime(s.weather === 'rain' ? 0.045 : 0, t, 0.5);
+
+    // Rasittunut puomi natisee.
+    if (s.strain > 0.3) {
+      this.creakT -= dt;
+      if (this.creakT <= 0) {
+        this.creakT = 0.5 - Math.min(0.3, s.strain * 0.15) + Math.random() * 0.2;
+        this.creak(Math.min(1, s.strain));
+      }
+    } else {
+      this.creakT = 0;
+    }
 
     if (s.overloaded) {
       this.beepT -= dt;

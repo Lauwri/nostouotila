@@ -190,6 +190,24 @@ button { border: 0; cursor: pointer; color: inherit; }
 #app[data-screen='playing'] #pauseBtn { display: grid; }
 #app[data-screen='results'] .corner { display: none; }
 
+/* Koneen kunto */
+.crane {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.35);
+  background: rgba(16, 21, 27, 0.7);
+  border-radius: 99px;
+  padding: calc(var(--u) * 0.3) calc(var(--u) * 0.6);
+}
+.crane svg { width: calc(var(--u) * 1.15); height: calc(var(--u) * 1.15); fill: var(--mute); flex: none; }
+.crane-bar { width: calc(var(--u) * 4.6); height: calc(var(--u) * 0.6); background: rgba(255, 255, 255, 0.16); border-radius: 99px; overflow: hidden; }
+.crane-bar i { display: block; height: 100%; width: 100%; background: var(--green); border-radius: 99px; transition: width 0.25s, background-color 0.25s; }
+.crane.mid .crane-bar i { background: var(--yellow); }
+.crane.low .crane-bar i { background: var(--red); }
+.crane.warn { background: rgba(180, 30, 24, 0.85); animation: shake 0.45s infinite; }
+.crane.warn svg { fill: var(--white); }
+.crane.hit { animation: shake 0.5s; }
+
 /* ------------------------------------------------------------------ puhekupla ja ohje */
 #toasts {
   position: absolute;
@@ -389,6 +407,12 @@ button { border: 0; cursor: pointer; color: inherit; }
   touch-action: pan-y;
 }
 @keyframes fade { from { opacity: 0; } }
+.card.wrecked .stripe { background: repeating-linear-gradient(-45deg, var(--red) 0 14px, var(--ink) 14px 28px); }
+.wreck { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 0.7); background: rgba(255, 90, 79, 0.14); padding: calc(var(--u) * 0.5) calc(var(--u) * 1); }
+.wreck svg { width: calc(var(--u) * 4.4); height: calc(var(--u) * 2.2); fill: none; stroke: var(--red); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.wreck svg circle { fill: var(--ink2); }
+.wreck svg .snap { stroke: var(--yellow); stroke-width: 3.5; }
+.wreck strong { font-size: calc(var(--u) * 2); font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em; color: var(--red); }
 .card {
   width: min(100%, 31rem);
   background: var(--ink2);

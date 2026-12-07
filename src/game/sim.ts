@@ -16,6 +16,14 @@ const { Engine, Bodies, Body, Composite, Events } = Matter;
 export const STEP = 1 / 120;
 const SUCCESS_HOLD = 0.85;
 const FAIL_HOLD = 1.25;
+/** Puomin rasitus: kärjen nopeus (osuus koneen jatkonopeudesta), jonka ylitys kuorman kanssa rasittaa konetta. */
+export const STRAIN_SPEED = 0.8;
+/** Rasitustaso, jonka alittava kuormitus ei kuluta konetta. */
+export const STRAIN_SAFE = 0.3;
+/** Rasitustaso, jolla varoitus annetaan. */
+export const STRAIN_WARN = 0.65;
+/** Kuinka pitkä hetki romahduksen jälkeen ennen kuin kierros päättyy. */
+const WRECK_HOLD = 2.6;
 export const TRANSITION_TIME = 1.9;
 const TRANSITION_SWAP = 0.85;
 
@@ -41,6 +49,9 @@ export type SimEvent =
   | { type: 'upgradeEnd'; machineIndex: number }
   | { type: 'overload'; on: boolean }
   | { type: 'timeLow' }
+  | { type: 'craneStrain' }
+  | { type: 'craneDamage'; hp: number }
+  | { type: 'craneBreak'; x: number; y: number }
   | { type: 'record' };
 
 export interface BoomState {
@@ -50,6 +61,9 @@ export interface BoomState {
   lenVel: number;
   tip: Vec;
   tipVel: Vec;
+  /** Murtuneen puomin taittuma (rad): ulommat jatkeet roikkuvat alaspäin. */
+  kink: number;
+  kinkVel: number;
 }
 
 export interface StaticRt {
@@ -66,6 +80,8 @@ export interface CargoRt {
   hp: number;
   attached: boolean;
   slings: { local: Vec; len: number; nominal: number; acc: number }[];
+  /** Liinojen venymä tällä askeleella (px): kuorma jumissa esteessä ja puomi vetää. */
+  stretch: number;
   bornAt: number;
   restT: number;
   releasedAt: number;
@@ -151,6 +167,16 @@ export class Sim {
   private oneMorePending = false;
   private reachT = 0;
   private lastImpactAt = -1;
+  /** Koneen kunto 0–100. Jokainen uusi kone aloittaa ehjänä. */
+  craneHp = 100;
+  /** Hetkellinen puomin rasitus (0 = levossa, yli 1 = vaarallista). */
+  strain = 0;
+  craneBroken = false;
+  private strainWarned = false;
+  private contact = false;
+  private supported = false;
+  private lastScrapeAt = -1;
+  private lastDamageEmit = 100;
   private cargoQueue: string[];
 
   constructor(opts: SimOptions = {}) {
@@ -164,6 +190,7 @@ export class Sim {
     this.engine.velocityIterations = 6;
     this.engine.constraintIterations = 3;
     Events.on(this.engine, 'collisionStart', (ev) => this.onCollisions(ev));
+    Events.on(this.engine, 'collisionActive', (ev) => this.onContact(ev));
     this.boom = this.makeBoom(MACHINES[0]);
     this.buildFixed();
     this.buildMachineBodies();
@@ -318,7 +345,7 @@ export class Sim {
     const ang = 0.5;
     const len = m.boomMin + 20;
     const tip = { x: Math.cos(ang) * len, y: pivotY(m) - Math.sin(ang) * len };
-    return { ang, len, angVel: 0, lenVel: 0, tip, tipVel: { x: 0, y: 0 } };
+    return { ang, len, angVel: 0, lenVel: 0, tip, tipVel: { x: 0, y: 0 }, kink: 0, kinkVel: 0 };
   }
 
   private tag(body: Matter.Body, tag: Tag): Matter.Body {
@@ -384,6 +411,12 @@ export class Sim {
     this.envIndex = index;
     this.boom = this.makeBoom(this.machine);
     this.buildMachineBodies();
+    // Uusi kone tulee ehjänä työmaalle.
+    this.craneHp = 100;
+    this.strain = 0;
+    this.craneBroken = false;
+    this.strainWarned = false;
+    this.lastDamageEmit = 100;
   }
 
   private clearJob(): void {
@@ -449,7 +482,7 @@ export class Sim {
     Composite.add(w, body);
     this.cargo = {
       def: job.cargo, body, hp: 100, attached: false, slings: [], bornAt: this.time, restT: 0,
-      releasedAt: 0, dropHeight: 0, taut: false, everAttached: false, misplacedCount: 0, hops: 0, hopUntil: 0,
+      releasedAt: 0, dropHeight: 0, stretch: 0, taut: false, everAttached: false, misplacedCount: 0, hops: 0, hopUntil: 0,
     };
     this.zoneHome = { x: job.zone.x, y: job.zone.y };
     this.zone = { x: job.zone.x, y: job.zone.y, w: job.zone.w };
@@ -509,8 +542,11 @@ export class Sim {
     this.updateBoom(h);
     this.updateSlings(h);
     this.applyForces();
+    this.contact = false;
+    this.supported = false;
     Engine.update(this.engine, h * 1000);
     this.processCollisions();
+    this.updateStrain(h);
     this.updatePhase(h);
   }
 
@@ -635,9 +671,39 @@ export class Sim {
     }
   }
 
+  /** Puomin kärki: suora puomi tai murtunut, taittunut puomi. */
+  private tipOf(ang: number, len: number, kink: number): Vec {
+    const m = this.machine;
+    const base = Math.min(len, m.boomMin * 0.95);
+    const bx = Math.cos(ang) * base;
+    const by = pivotY(m) - Math.sin(ang) * base;
+    const a2 = ang - kink;
+    return { x: bx + Math.cos(a2) * (len - base), y: by - Math.sin(a2) * (len - base) };
+  }
+
   private updateBoom(h: number): void {
     const m = this.machine;
     const bm = this.boom;
+    if (this.craneBroken) {
+      // Murtunut puomi: nivel pettää ja ulommat jatkeet taittuvat alas.
+      const px = bm.tip.x;
+      const py = bm.tip.y;
+      bm.angVel = Math.max(-1.1, bm.angVel - 2.6 * h);
+      bm.lenVel = 0;
+      bm.ang = Math.max(Math.max(m.angMin, 0.04), bm.ang + bm.angVel * h);
+      if (bm.ang <= Math.max(m.angMin, 0.04) + 1e-6) bm.angVel = 0;
+      bm.kinkVel += 7 * h;
+      const nk = Math.min(1.25, bm.kink + bm.kinkVel * h);
+      if (this.tipOf(bm.ang, bm.len, nk).y < -14) bm.kink = nk;
+      else bm.kinkVel = 0;
+      const t = this.tipOf(bm.ang, bm.len, bm.kink);
+      bm.tip.x = t.x;
+      bm.tip.y = t.y;
+      bm.tipVel.x = (t.x - px) / h;
+      bm.tipVel.y = (t.y - py) / h;
+      this.loadFrac = 0;
+      return;
+    }
     const target = this.boomTarget();
     const c = this.cargo;
     const loaded = !!c && c.attached && c.taut;
@@ -767,6 +833,7 @@ export class Sim {
     const invM = 1 / body.mass;
     const invI = 1 / body.inertia;
     let taut = false;
+    c.stretch = 0;
     const rows: { rx: number; ry: number; nx: number; ny: number; bias: number; k: number; s: (typeof c.slings)[number] }[] = [];
     for (const s of c.slings) {
       if (s.len > s.nominal) s.len = Math.max(s.nominal, s.len - 280 * h);
@@ -777,6 +844,7 @@ export class Sim {
       const dist = Math.hypot(dx, dy);
       if (dist < s.len - 0.6 || dist < 1e-6) continue;
       taut = true;
+      c.stretch = Math.max(c.stretch, dist - s.len);
       const nx = dx / dist;
       const ny = dy / dist;
       const rx = p.x - body.position.x;
@@ -859,6 +927,19 @@ export class Sim {
     }
   }
 
+  /** Jatkuva kosketus: kantamassa oleva kuorma hankaa rakennusta tai estettä. */
+  private onContact(ev: Matter.IEventCollision<Matter.Engine>): void {
+    const c = this.cargo;
+    if (!c || !c.attached) return;
+    for (const pair of ev.pairs) {
+      const other = pair.bodyA === c.body ? pair.bodyB : pair.bodyB === c.body ? pair.bodyA : null;
+      if (!other) continue;
+      const k = tagOf(other).kind;
+      this.supported = true;
+      if (k === 'static' || k === 'base' || k === 'machine') this.contact = true;
+    }
+  }
+
   private processCollisions(): void {
     if (this.pending.length === 0) return;
     const list = this.pending;
@@ -891,19 +972,110 @@ export class Sim {
         }
       }
 
-      const safe = safeSpeed(c.def);
+      // Koukussa roikkuva kuorma, joka paiskataan rakennukseen tai esteeseen, kestää vähemmän
+      // kuin maahan laskettu: törmäys osuu myös puomiin.
+      const obstacle = tag.kind === 'static' || tag.kind === 'base' || tag.kind === 'machine';
+      const carried = c.attached && obstacle;
+      const safe = carried ? safeSpeed(c.def) * 0.5 : safeSpeed(c.def);
+      const span = (breakSpeed(c.def) - safeSpeed(c.def)) * (carried ? 0.7 : 1);
       if (p.vn > 70 && this.time - this.lastImpactAt > 0.06) {
         this.lastImpactAt = this.time;
         this.emit({ type: 'impact', x: p.x, y: p.y, speed: p.vn, material: c.def.material, hard: p.vn > safe });
       }
+      if (carried && this.mode === 'playing' && !this.craneBroken && p.vn > 400) {
+        const shock = (p.vn - 400) * 0.05 * (0.6 + 0.8 * clamp(c.def.mass / allowedLoad(this.machine, this.boom.tip.x), 0, 1.2));
+        this.damageCrane(shock);
+      }
       if (p.vn > safe && this.mode !== 'attract' && this.time > c.hopUntil) {
-        c.hp -= (100 * (p.vn - safe)) / (breakSpeed(c.def) - safe);
+        c.hp -= (100 * (p.vn - safe)) / span;
+        if (carried && this.mode === 'playing' && c.hp > 0) this.say('scrape', 0.8);
         if (c.hp <= 0) {
           this.breakCargo();
           return;
         }
       }
     }
+  }
+
+  /**
+   * Puomin rasitus. Kova vauhti kuorman kanssa, raju heilunta ja esteeseen juuttuneen kuorman
+   * kiskominen kuluttavat konetta. Pelin yksinkertaistus, ei kuvaus oikeasta nosturista.
+   */
+  private updateStrain(h: number): void {
+    const c = this.cargo;
+    let stress = 0;
+    if (this.mode === 'playing' && !this.craneBroken && this.phase === 'carrying' && c && c.attached && c.taut) {
+      const m = this.machine;
+      const v = Math.hypot(this.boom.tipVel.x, this.boom.tipVel.y);
+      const speedTerm = Math.max(0, v - STRAIN_SPEED * m.extSpeed) / 300;
+      const dx = c.body.position.x - this.boom.tip.x;
+      const dy = c.body.position.y - this.boom.tip.y;
+      const swing = Math.atan2(Math.abs(dx), Math.max(1, dy));
+      // Vapaasti heiluva kuorma rasittaa; maassa tai katolla laahaava ei heilu.
+      const swingTerm = this.supported ? 0 : Math.max(0, swing - 0.5) / 0.35;
+      const pull = this.contact ? Math.max(0, c.stretch - 6) / 18 : 0;
+      const load = 0.6 + 0.8 * clamp(c.def.mass / allowedLoad(m, this.boom.tip.x), 0, 1.2);
+      stress = (speedTerm + swingTerm + pull) * load;
+      // Esteeseen hankaava kuorma kolhiintuu, kun puomi kiskoo sitä.
+      if (pull > 0 && this.time > c.hopUntil) {
+        c.hp -= pull * (14 + 40 * c.def.fragility) * h;
+        if (this.time - this.lastScrapeAt > 0.22) {
+          this.lastScrapeAt = this.time;
+          const b = c.body.bounds;
+          this.emit({ type: 'impact', x: c.body.position.x + Math.sign(dx || 1) * 0, y: b.max.y - 6, speed: 220, material: c.def.material, hard: true });
+          this.say('scrape', 0.7);
+        }
+        if (c.hp <= 0) {
+          this.breakCargo();
+          return;
+        }
+      }
+    }
+    this.strain += (stress - this.strain) * Math.min(1, h * 8);
+    if (this.strain > STRAIN_SAFE) this.damageCrane((this.strain - STRAIN_SAFE) * 40 * h);
+    if (this.strain > STRAIN_WARN && !this.strainWarned && !this.craneBroken) {
+      this.strainWarned = true;
+      this.emit({ type: 'craneStrain' });
+      this.say('craneStrain');
+    } else if (this.strain < 0.2) {
+      this.strainWarned = false;
+    }
+  }
+
+  private damageCrane(amount: number): void {
+    if (this.craneBroken || amount <= 0 || this.mode !== 'playing') return;
+    this.craneHp = Math.max(0, this.craneHp - amount);
+    // Ilmoitus joka kymmenennestä menetetystä prosentista: savu ja ääni kertovat kunnosta.
+    if (this.lastDamageEmit - this.craneHp >= 10) {
+      this.lastDamageEmit = Math.ceil(this.craneHp / 10) * 10;
+      this.emit({ type: 'craneDamage', hp: this.craneHp });
+      if (this.craneHp < 35) this.say('craneLow');
+    }
+    if (this.craneHp <= 0) this.breakCrane();
+  }
+
+  /** Puomi pettää: kuorma putoaa, kone on romu ja kierros päättyy. */
+  private breakCrane(): void {
+    if (this.craneBroken) return;
+    this.craneBroken = true;
+    this.craneHp = 0;
+    this.strain = 0;
+    const m = this.machine;
+    const base = Math.min(this.boom.len, m.boomMin * 0.95);
+    this.emit({
+      type: 'craneBreak',
+      x: Math.cos(this.boom.ang) * base + this.machineOffsetX,
+      y: pivotY(m) - Math.sin(this.boom.ang) * base,
+    });
+    if (this.cargo?.attached) this.detach();
+    this.pointer.down = false;
+    this.latched = false;
+    this.setOverload(false);
+    this.say('craneBreak');
+    this.round.craneBroken();
+    this.slowT = 0.9;
+    this.phase = 'failed';
+    this.phaseT = FAIL_HOLD - WRECK_HOLD;
   }
 
   private breakProp(st: StaticRt): void {
@@ -930,7 +1102,8 @@ export class Sim {
     this.cargo = null;
     this.pointer.down = false;
     this.latched = false;
-    if (this.mode !== 'playing') {
+    if (this.mode !== 'playing' || this.craneBroken) {
+      if (this.craneBroken) return;
       this.phase = 'failed';
       this.phaseT = 0;
       return;
@@ -1125,6 +1298,9 @@ export class Sim {
       return;
     }
     const wasFirst = this.round.lifts === 0;
+    // Onnistunut nosto antaa kuskille hetken huoltaa konetta: pienet kolhut eivät kasaannu loputtomiin.
+    this.craneHp = Math.min(100, this.craneHp + 3);
+    this.lastDamageEmit = Math.max(this.lastDamageEmit, Math.ceil(this.craneHp / 10) * 10);
     const result = this.round.success(job.difficulty, quality, perfect);
     this.emit({ type: 'success', x: b.position.x, y: b.bounds.min.y, quality, result });
     if (!this.recordSaid && this.previousBest > 0 && this.round.score > this.previousBest) {
@@ -1202,7 +1378,7 @@ export class Sim {
     this.setOverload(false);
     if (!this.round.over) this.round.over = true;
     const summary = this.round.summary();
-    this.say(summary.reason === 'mistakes' ? 'gameOver' : 'timeUp');
+    if (summary.reason !== 'crane') this.say(summary.reason === 'mistakes' ? 'gameOver' : 'timeUp');
     this.emit({ type: 'roundEnd', summary });
   }
 

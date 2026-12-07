@@ -31,7 +31,7 @@ export function timeBonus(difficulty: number, quality: number, perfect: boolean)
   return Math.round(5 + clamp(difficulty, 0, 1) * 7 + q * 4);
 }
 
-export type EndReason = 'time' | 'mistakes' | 'maxtime';
+export type EndReason = 'time' | 'mistakes' | 'maxtime' | 'crane';
 
 export interface LiftResult {
   points: number;
@@ -122,6 +122,12 @@ export class Round {
     this.streak = 0;
     if (this.mistakes >= MAX_MISTAKES) return this.end('mistakes');
     return false;
+  }
+
+  /** Kone hajosi: kierros päättyy heti. Palauttaa true, jos kierros päättyi tähän. */
+  craneBroken(): boolean {
+    this.streak = 0;
+    return this.end('crane');
   }
 
   /** Omaisuusvahinko: pistevähennys, ei kypärän menetystä. Palauttaa todellisen vähennyksen. */

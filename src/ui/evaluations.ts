@@ -1,6 +1,14 @@
 import type { Grade } from '../game/round';
 
 /** Tulosruudun arviot. Ensimmäinen kustakin ryhmästä on toimeksiannon esimerkkilause. */
+/** Arviot, kun puomi katkesi liian rajusta ajosta. */
+export const CRANE_EVALUATIONS: string[] = [
+  'Puomi poikki. Nyt kannattaa oikeasti soittaa ammattilaiselle.',
+  'Kone kesti paljon. Ei kuitenkaan tätä.',
+  'Ei se paina kuin pari tonnia, mutta ei sitä silti riuhdota.',
+  'Vuokrakone palautetaan kahdessa osassa.',
+];
+
 export const EVALUATIONS: Record<Grade, string[]> = {
   excellent: [
     'Kyllähän susta vielä kuski tehdään.',

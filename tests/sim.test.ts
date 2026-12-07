@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Bot } from '../src/game/bot';
 import { CARGO } from '../src/game/cargo';
-import { Sim, STEP, TRANSITION_TIME, type SimEvent } from '../src/game/sim';
+import { STRAIN_WARN, Sim, STEP, TRANSITION_TIME, type SimEvent } from '../src/game/sim';
 
 /** Ajaa simulaatiota kiintein askelin. Lopettaa, kun `until` palauttaa true. */
 function run(sim: Sim, seconds: number, opts: { bot?: Bot; until?: (events: SimEvent[]) => boolean; keepTime?: boolean } = {}): SimEvent[] {
@@ -290,5 +290,108 @@ describe('pelisimulaatio', () => {
     expect(has(ev, 'roundEnd')).toBe(false);
     expect(sim.round.score).toBe(0);
     expect(sim.round.timeLeft).toBe(180);
+  });
+});
+
+describe('rikkoutuva kalusto', () => {
+  it('rauhallinen nostaminen ei rasita konetta', () => {
+    const sim = new Sim({ seed: 11 });
+    const bot = new Bot(sim);
+    sim.startRound(0);
+    const ev = run(sim, 60, { bot, until: (e) => e.filter((x) => x.type === 'success').length >= 3 });
+    expect(has(ev, 'craneStrain')).toBe(false);
+    expect(sim.craneHp).toBe(100);
+  });
+
+  it('liian kova vauhti rasittaa puomia, varoittaa ja lopulta katkaisee sen: kierros päättyy', () => {
+    const sim = new Sim({ seed: 3 });
+    sim.startRound(0);
+    grab(sim);
+    const events: SimEvent[] = [];
+    let px = sim.pointer.x;
+    const py = sim.pointer.y - 160;
+    for (let i = 0; i < 120 * 60 && sim.mode !== 'over'; i++) {
+      // Kuormaa riuhotaan edestakaisin niin lujaa kuin kone pystyy seuraamaan.
+      px = Math.floor(sim.time / 0.55) % 2 === 0 ? 900 : 300;
+      sim.pointerMove(px, py);
+      sim.step(STEP);
+      events.push(...sim.drainEvents());
+    }
+    const types = events.map((e) => e.type);
+    expect(types).toContain('craneStrain');
+    expect(types).toContain('craneDamage');
+    expect(types.indexOf('craneStrain')).toBeLessThan(types.indexOf('craneBreak'));
+    expect(sim.craneBroken).toBe(true);
+    expect(sim.craneHp).toBe(0);
+    const end = events.find((e) => e.type === 'roundEnd');
+    expect(end && end.type === 'roundEnd' && end.summary.reason).toBe('crane');
+    expect(sim.mode).toBe('over');
+    // romahdus näkyy: puomi taittuu ja kärki laskee
+    expect(sim.boom.kink).toBeGreaterThan(0.2);
+    expect(sim.cargo?.attached ?? false).toBe(false);
+  });
+
+  it('kevyt riuhtaisu antaa varoituksen, mutta kone kestää sen', () => {
+    const sim = new Sim({ seed: 3 });
+    sim.startRound(0);
+    grab(sim);
+    const events: SimEvent[] = [];
+    const y = sim.pointer.y - 160;
+    for (let i = 0; i < 120 * 1.6; i++) {
+      sim.pointerMove(i < 120 * 0.8 ? 900 : 350, y);
+      sim.step(STEP);
+      events.push(...sim.drainEvents());
+    }
+    run(sim, 3);
+    expect(sim.strain).toBeLessThan(STRAIN_WARN);
+    expect(sim.craneBroken).toBe(false);
+    expect(sim.craneHp).toBeGreaterThan(40);
+    expect(sim.mode).toBe('playing');
+  });
+
+  it('rakennukseen paiskattu kuorma kolhiintuu ja hajoaa', () => {
+    const sim = new Sim({ seed: 5, cargoQueue: Array(6).fill('ikkuna') });
+    sim.startRound(0);
+    sim.debugJumpToMachine(3);
+    expect(sim.job?.template).toBe('slot');
+    const wall = sim.statics.filter((s) => s.spec.kind === 'wall').sort((a, b) => a.x - b.x)[0];
+    grab(sim);
+    const c = sim.cargo!;
+    const startHp = c.hp;
+    const midY = wall.spec.top + wall.spec.h / 2;
+    const leftX = wall.x - wall.spec.w / 2 - c.def.w / 2 - 70;
+    drag(sim, sim.pointer.x, wall.spec.top - c.def.h, 200);
+    drag(sim, leftX, wall.spec.top - c.def.h, 200);
+    drag(sim, leftX, midY, 200);
+    const events: SimEvent[] = [];
+    for (let n = 0; n < 6 && !has(events, 'cargoBroken'); n++) {
+      // Täysillä seinää päin ja takaisin.
+      for (let i = 0; i < 120 * 0.7; i++) {
+        sim.pointerMove(wall.x + 200, midY);
+        sim.step(STEP);
+        events.push(...sim.drainEvents());
+      }
+      for (let i = 0; i < 120 * 0.8 && sim.cargo; i++) {
+        sim.pointerMove(leftX - 60, midY);
+        sim.step(STEP);
+        events.push(...sim.drainEvents());
+      }
+    }
+    expect(startHp).toBe(100);
+    expect(has(events, 'cargoBroken')).toBe(true);
+    const m = events.find((e) => e.type === 'mistake');
+    expect(m && m.type === 'mistake' && m.reason).toBe('broken');
+  });
+
+  it('uusi kone tulee ehjänä', () => {
+    const sim = new Sim({ seed: 1 });
+    sim.startRound(0);
+    sim.craneHp = 35;
+    sim.debugJumpToMachine(1);
+    expect(sim.craneHp).toBe(100);
+    sim.craneHp = 20;
+    sim.startRound(0);
+    expect(sim.craneHp).toBe(100);
+    expect(sim.craneBroken).toBe(false);
   });
 });

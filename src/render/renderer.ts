@@ -193,6 +193,26 @@ export class Renderer {
         fx.confetti(tip.x, tip.y - 20, 60);
         break;
       }
+      case 'craneStrain': {
+        const tip = this.sim.boom.tip;
+        fx.text('LIIAN KOVAA!', tip.x, tip.y - 40, '#ff9d2e', 32, 1.3);
+        fx.addShake(3);
+        break;
+      }
+      case 'craneDamage': {
+        const m = MACHINES[this.sim.machineIndex];
+        fx.sparks(this.sim.machineOffsetX, -m.pivotH, 10, '#ffb020');
+        fx.addShake(4);
+        break;
+      }
+      case 'craneBreak':
+        fx.debris(e.x, e.y, 60, 40, ['#3a424d', '#aab4bf', '#1c2026', '#f5c518'], 30, 1.1);
+        fx.sparks(e.x, e.y, 40, '#ffd98a');
+        fx.dust(e.x, e.y, 10, '#6b7178', 60);
+        fx.addShake(18);
+        fx.flash = this.reduced ? 0 : 0.7;
+        fx.text('PUOMI POIKKI!', e.x + 120, e.y - 80, '#ff5a4f', 44, 2.4);
+        break;
       case 'roundStart':
         fx.clear();
         this.snap = true;
@@ -322,6 +342,15 @@ export class Renderer {
       ctx.scale(pop, pop);
       drawCargo(ctx, c.def, t, c.hp);
       ctx.restore();
+      if (c.hp < 99.5 && sim.mode === 'playing') {
+        // Kolhiintuneen kuorman kunto näkyy sen yläpuolella.
+        const bw = Math.max(60, Math.min(120, c.def.w * 0.7));
+        const bx = b.position.x - bw / 2;
+        const by = b.bounds.min.y - 22;
+        const k = clamp(c.hp / 100, 0, 1);
+        box(ctx, bx - 2, by - 2, bw + 4, 12, 4, 'rgba(16,21,27,0.85)', null, 0);
+        box(ctx, bx, by, bw * k, 8, 3, k > 0.6 ? '#3ddc6a' : k > 0.3 ? '#f5c518' : '#ff5a4f', null, 0);
+      }
       // Tartuntavihje: sykkivä kehys odottavan kuorman ympärillä
       if (sim.phase === 'idle' && sim.mode === 'playing' && age > 0.4) {
         const p = 0.5 + 0.5 * Math.sin(t * 5);
@@ -397,9 +426,11 @@ export class Renderer {
     const moving = Math.abs(sim.machineOffsetX) > 2;
     this.stab = clamp(this.stab + (moving ? -dt * 6 : dt * 3.2), 0, 1);
     const working = sim.phase === 'carrying' || Math.abs(sim.boom.angVel) > 0.05 || Math.abs(sim.boom.lenVel) > 20;
+    const st = sim.strain;
+    const shake = st > 0.25 && !this.reduced ? Math.sin(this.t * 71) * 0.005 * Math.min(2, st) : 0;
     const pose: MachinePose = {
-      ang: sim.boom.ang, len: sim.boom.len, wheelSpin: sim.wheelSpin, stab: smooth(this.stab), t: this.t,
-      dark, loadFrac: sim.loadFrac, overloaded: sim.overloaded, working,
+      ang: sim.boom.ang + shake, len: sim.boom.len, wheelSpin: sim.wheelSpin, stab: smooth(this.stab), t: this.t,
+      dark, loadFrac: sim.loadFrac, overloaded: sim.overloaded, working, kink: sim.boom.kink, strain: st,
     };
     ctx.save();
     ctx.translate(sim.machineOffsetX, 0);
@@ -412,6 +443,14 @@ export class Renderer {
       this.exhaustT = working || moving ? 0.07 : 0.22;
       const e = exhaustPoint(m);
       this.fx.smoke(e.x + sim.machineOffsetX, e.y, working || moving);
+      // Kolhiintunut kone savuttaa nivelestä, romuttunut murtokohdasta.
+      if (sim.craneBroken || sim.craneHp < 50) {
+        const base = Math.min(sim.boom.len, m.boomMin * 0.95);
+        const at = sim.craneBroken ? base : 0;
+        const sx = sim.machineOffsetX + Math.cos(sim.boom.ang) * at;
+        const sy = -m.pivotH - Math.sin(sim.boom.ang) * at;
+        if (sim.craneBroken || Math.random() < (50 - sim.craneHp) / 50) this.fx.smoke(sx, sy - 6, true);
+      }
       if (moving) this.fx.dust(sim.machineOffsetX + 10, -4, 1, ENVS[sim.envIndex].snow ? '#f4f8fd' : '#cdbfa8', 200);
     }
   }

@@ -306,7 +306,45 @@ for (const vp of VIEWPORTS) {
   st = await state(page);
   check(vp.name, '"Play again" aloittaa uuden kierroksen heti', st.screen === 'playing' && st.mode === 'playing' && st.score === 0 && st.lifts === 0 && st.mistakes === 0 && st.timeLeft > 178 && st.machine === 0);
 
+  if (vp.full) {
+    // --- Liian raju ajo katkaisee puomin: kierros päättyy ja tulosruutu kertoo syyn
+    await page.waitForTimeout(1200);
+    st = await state(page);
+    let p0 = await toScreen(page, st.cargo.x, st.cargo.y);
+    await pointer.down(p0.x, p0.y);
+    await page.waitForTimeout(600);
+    const a = await toScreen(page, 1050, -260);
+    const b = await toScreen(page, 300, -260);
+    let sawWarn = false;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 70000) {
+      const k = Math.floor((Date.now() - t0) / 550) % 2;
+      await pointer.move(k ? a.x : b.x, a.y);
+      await page.waitForTimeout(40);
+      if (!sawWarn && await page.locator('#crane.warn').count()) {
+        sawWarn = true;
+        await shot('8b-strain');
+      }
+      if (await page.evaluate(() => window.__game.sim.craneBroken)) break;
+    }
+    await pointer.up();
+    check(vp.name, 'raju ajo näyttää rasitusvaroituksen', sawWarn);
+    await page.waitForTimeout(500);
+    await shot('8c-crane-break');
+    check(vp.name, 'puomi katkeaa liian rajusta ajosta', await page.evaluate(() => window.__game.sim.craneBroken));
+    await page.waitForFunction(() => window.__game.screen() === 'results', null, { timeout: 15000 });
+    await page.waitForTimeout(800);
+    await shot('8d-crane-results');
+    const wr = await page.evaluate(() => ({
+      banner: !document.getElementById('wreck').hidden && document.querySelector('#wreck strong').innerText.trim(),
+      reason: document.getElementById('resReason').innerText.trim(),
+      call: document.getElementById('callBtn').innerText.trim(),
+    }));
+    check(vp.name, 'tulosruutu kertoo koneen hajonneen', /kone hajosi/i.test(wr.banner || '') && /kone hajosi/i.test(wr.reason) && wr.call === 'Call a Pro? +358449888937', JSON.stringify(wr));
+  }
+
   // --- Mykistys säilyy
+  if (await page.evaluate(() => window.__game.screen() === 'results')) await page.locator('#againBtn').click();
   await page.locator('#soundBtn').click();
   await page.reload();
   await page.waitForFunction(() => !!window.__game);

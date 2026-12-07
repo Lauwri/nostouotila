@@ -2,7 +2,7 @@ import { SPEAKER_NAMES, type Spoken } from '../game/dialogue';
 import { LIFTS_PER_MACHINE, MACHINES } from '../game/machines';
 import { formatEuro, formatTime, gradeFor, type RoundSummary } from '../game/round';
 import type { Records, SubmitResult } from '../game/storage';
-import { EVALUATIONS } from './evaluations';
+import { CRANE_EVALUATIONS, EVALUATIONS } from './evaluations';
 
 export type Screen = 'start' | 'playing' | 'results';
 
@@ -10,6 +10,7 @@ const REASONS: Record<RoundSummary['reason'], string> = {
   time: 'Aika loppui',
   mistakes: 'Kolme vakavaa virhettä',
   maxtime: 'Täysi työpäivä tehty',
+  crane: 'Kone hajosi',
 };
 
 export interface HudState {
@@ -20,6 +21,10 @@ export interface HudState {
   liftsOnMachine: number;
   mistakes: number;
   multiplier: number;
+  /** Koneen kunto 0–100. */
+  craneHp: number;
+  /** Varoitetaanko liian rajusta ajosta. */
+  craneWarn: boolean;
 }
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -41,6 +46,9 @@ export class UI {
   private mistakes = el('mistakes');
   private hats = Array.from(this.mistakes.querySelectorAll('svg'));
   private combo = el('combo');
+  private crane = el('crane');
+  private craneFill = el('craneFill');
+  private craneShown = { hp: -1, warn: false, band: '' };
   private bubble = el('bubble');
   private bubbleWho = el('bubbleWho');
   private bubbleText = el('bubbleText');
@@ -130,7 +138,11 @@ export class UI {
   update(dt: number, h: HudState): void {
     const s = this.shown;
     // pisteet rullaavat kohti todellista arvoa
-    if (s.score < 0) s.score = h.score;
+    if (s.score < 0) {
+      s.score = h.score;
+      s.scoreTarget = h.score;
+      this.score.textContent = formatEuro(h.score);
+    }
     if (h.score !== s.scoreTarget) {
       if (h.score > s.scoreTarget) {
         this.scorePill.classList.remove('bump');
@@ -181,6 +193,27 @@ export class UI {
       this.hats.forEach((hat, i) => hat.classList.toggle('lost', i < h.mistakes));
       this.mistakes.setAttribute('aria-label', `Vakavat virheet ${h.mistakes}/3`);
     }
+    const hp = Math.round(h.craneHp);
+    if (hp !== this.craneShown.hp) {
+      if (hp < this.craneShown.hp - 4) {
+        this.crane.classList.remove('hit');
+        void this.crane.offsetWidth;
+        this.crane.classList.add('hit');
+      }
+      this.craneShown.hp = hp;
+      this.craneFill.style.width = `${Math.max(0, hp)}%`;
+      this.crane.setAttribute('aria-label', `Koneen kunto ${hp} %`);
+      const band = hp > 60 ? '' : hp > 30 ? 'mid' : 'low';
+      if (band !== this.craneShown.band) {
+        this.crane.classList.remove('mid', 'low');
+        if (band) this.crane.classList.add(band);
+        this.craneShown.band = band;
+      }
+    }
+    if (h.craneWarn !== this.craneShown.warn) {
+      this.craneShown.warn = h.craneWarn;
+      this.crane.classList.toggle('warn', h.craneWarn);
+    }
     if (h.multiplier !== s.mult) {
       const grew = h.multiplier > s.mult;
       s.mult = h.multiplier;
@@ -204,7 +237,10 @@ export class UI {
 
   showResults(sum: RoundSummary, out: SubmitResult, rand: () => number = Math.random): void {
     const grade = gradeFor(sum);
-    const list = EVALUATIONS[grade];
+    const wrecked = sum.reason === 'crane';
+    const list = wrecked ? CRANE_EVALUATIONS : EVALUATIONS[grade];
+    el('wreck').hidden = !wrecked;
+    this.resultsEl.querySelector('.card')?.classList.toggle('wrecked', wrecked);
     el('resEval').textContent = list[Math.floor(rand() * list.length) % list.length];
     el('resReason').innerHTML = `<span>Kierros ohi</span> · ${REASONS[sum.reason]}`;
     el('resScore').textContent = formatEuro(sum.score);

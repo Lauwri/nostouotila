@@ -2,7 +2,7 @@ import './styles.css';
 import { AudioEngine } from './audio/audio';
 import { Bot } from './game/bot';
 import { LIFTS_PER_MACHINE, MACHINES } from './game/machines';
-import { Sim, type SimEvent } from './game/sim';
+import { STRAIN_WARN, Sim, type SimEvent } from './game/sim';
 import { Store } from './game/storage';
 import { Renderer } from './render/renderer';
 import { UI, type Screen } from './ui/ui';
@@ -278,12 +278,13 @@ function frame(now: number): void {
       score: r.score, timeLeft: r.timeLeft, liftNumber: r.liftNumber, machineIndex: sim.machineIndex,
       liftsOnMachine: r.machineIndex > sim.machineIndex ? LIFTS_PER_MACHINE : r.lifts % LIFTS_PER_MACHINE,
       mistakes: r.mistakes, multiplier: r.multiplier,
+      craneHp: sim.craneHp, craneWarn: sim.strain > STRAIN_WARN * 0.8 && !sim.craneBroken,
     });
     ui.setHint(sim.latched ? LATCH_HINT : !firstLiftDone && sim.mode === 'playing' ? FIRST_HINT : '');
   }
   const boomSpeed = Math.min(1, Math.abs(sim.boom.angVel) / 0.8 + Math.abs(sim.boom.lenVel) / 420);
   audio.update(dt, {
-    boomSpeed: sim.paused ? 0 : boomSpeed, load: sim.loadFrac, drive: sim.phase === 'transition', overloaded: sim.overloaded,
+    boomSpeed: sim.paused ? 0 : boomSpeed, load: sim.loadFrac, strain: sim.paused ? 0 : sim.strain, drive: sim.phase === 'transition', overloaded: sim.overloaded,
     wind: sim.wind, weather: sim.weather, machineIndex: sim.machineIndex, quiet: screen !== 'playing',
   });
   renderer.draw(dt);
