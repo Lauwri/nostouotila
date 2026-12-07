@@ -87,9 +87,9 @@ export class Renderer {
     if (close && c) {
       // Kapealla näytöllä lähikuva: kun kuorma on koukussa, rajataan kuorman ja kohteen ympärille.
       const cb = c.body.bounds;
-      const lo = Math.min(cb.min.x, sim.zone.x - sim.zone.w / 2) - 90;
-      const hi = Math.max(cb.max.x, sim.zone.x + sim.zone.w / 2) + 90;
-      const span = Math.max(hi - lo, 600);
+      const lo = Math.min(cb.min.x, sim.zone.x - sim.zone.w / 2) - 70;
+      const hi = Math.max(cb.max.x, sim.zone.x + sim.zone.w / 2) + 70;
+      const span = Math.max(hi - lo, 500);
       const mid = (lo + hi) / 2;
       minX = Math.max(minX, mid - span / 2);
       maxX = Math.min(Math.max(maxX, hi), minX + span);

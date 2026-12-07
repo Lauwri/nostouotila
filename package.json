@@ -2,7 +2,7 @@
   "name": "nosto-uotilan-nosto-palvelu",
   "version": "1.0.0",
   "private": true,
-  "description": "KYLLÄ SE NOUSEE! – Nostopalvelu Uotila Oy:n selainpeli",
+  "description": "Nosto Uotilan Nosto Palvelu – Nostopalvelu Uotilan selainpeli",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -23,5 +23,8 @@
     "typescript": "^5.9.0",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20.19"
   }
 }
