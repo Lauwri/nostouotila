@@ -1,0 +1,1220 @@
+import Matter from 'matter-js';
+import { breakSpeed, safeSpeed, type CargoDef, type Material } from './cargo';
+import { Humor, type HumorEvent, type Spoken } from './dialogue';
+import {
+  WORLD_LEFT, WORLD_RIGHT, generateJob, type Job, type StaticSpec, type Weather,
+} from './jobs';
+import {
+  MACHINES, allowedLoad, canReachTip, clampTip, frontX, pivotY, type MachineDef, type Vec,
+} from './machines';
+import { Round, type LiftResult, type RoundSummary } from './round';
+import { Rng, clamp, lerp, smooth } from './rng';
+
+const { Engine, Bodies, Body, Composite, Events } = Matter;
+
+/** Kiinteä fysiikka-askel sekunteina (120 Hz). */
+export const STEP = 1 / 120;
+const SUCCESS_HOLD = 0.85;
+const FAIL_HOLD = 1.25;
+export const TRANSITION_TIME = 1.9;
+const TRANSITION_SWAP = 0.85;
+
+export type Phase = 'idle' | 'reaching' | 'carrying' | 'released' | 'success' | 'failed' | 'transition';
+export type Mode = 'attract' | 'playing' | 'over';
+
+export type SimEvent =
+  | { type: 'say'; line: Spoken }
+  | { type: 'roundStart' }
+  | { type: 'roundEnd'; summary: RoundSummary }
+  | { type: 'jobStart'; job: Job }
+  | { type: 'attach'; x: number; y: number }
+  | { type: 'release'; x: number; y: number; height: number }
+  | { type: 'impact'; x: number; y: number; speed: number; material: Material; hard: boolean }
+  | { type: 'cargoBroken'; x: number; y: number; w: number; h: number; angle: number; def: CargoDef }
+  | { type: 'propHit'; x: number; y: number; spec: StaticSpec }
+  | { type: 'propBroken'; x: number; y: number; spec: StaticSpec; loss: number }
+  | { type: 'success'; x: number; y: number; result: LiftResult; quality: number }
+  | { type: 'mistake'; mistakes: number; reason: 'broken' | 'lost' | 'damage' }
+  | { type: 'misplaced'; near: boolean }
+  | { type: 'upgradeStart'; from: number; to: number }
+  | { type: 'upgradeSwap'; machineIndex: number }
+  | { type: 'upgradeEnd'; machineIndex: number }
+  | { type: 'overload'; on: boolean }
+  | { type: 'timeLow' }
+  | { type: 'record' };
+
+export interface BoomState {
+  ang: number;
+  len: number;
+  angVel: number;
+  lenVel: number;
+  tip: Vec;
+  tipVel: Vec;
+}
+
+export interface StaticRt {
+  spec: StaticSpec;
+  body: Matter.Body;
+  x: number;
+  dents: number;
+  broken: boolean;
+}
+
+export interface CargoRt {
+  def: CargoDef;
+  body: Matter.Body;
+  hp: number;
+  attached: boolean;
+  slings: { local: Vec; len: number; nominal: number; acc: number }[];
+  bornAt: number;
+  restT: number;
+  releasedAt: number;
+  dropHeight: number;
+  taut: boolean;
+  everAttached: boolean;
+  misplacedCount: number;
+  /** Kaatuneen kuorman oikaisuhyppyjen määrä tämän laskun jälkeen. */
+  hops: number;
+  hopUntil: number;
+}
+
+interface Tag {
+  kind: 'ground' | 'machine' | 'static' | 'cargo' | 'base' | 'wall';
+  st?: StaticRt;
+}
+
+const tagOf = (b: Matter.Body): Tag => (b.plugin as { tag?: Tag }).tag ?? { kind: 'ground' };
+const normAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
+export interface SimOptions {
+  seed?: number;
+  rand?: () => number;
+}
+
+export class Sim {
+  readonly engine: Matter.Engine;
+  round = new Round();
+  mode: Mode = 'attract';
+  phase: Phase = 'idle';
+  phaseT = 0;
+  time = 0;
+  paused = false;
+  timeScale = 1;
+  slowT = 0;
+
+  machineIndex = 0;
+  envIndex = 0;
+  /** Chrome-vaiheen valaistusvariantti (0 = kultainen tunti, 1 = hämärä, 2 = yö). */
+  lighting = 0;
+  machineOffsetX = 0;
+  wheelSpin = 0;
+  transitionT = 0;
+  private transitionTo = 0;
+  private swapped = false;
+
+  boom: BoomState;
+  job: Job | null = null;
+  cargo: CargoRt | null = null;
+  statics: StaticRt[] = [];
+  bases: Matter.Body[] = [];
+  zone = { x: 0, y: 0, w: 0 };
+  private zoneHome = { x: 0, y: 0 };
+  moveT = 0;
+  wind = 0;
+  weather: Weather = 'clear';
+  loadFrac = 0;
+  overloaded = false;
+  pointer = { down: false, x: 0, y: 0, ox: 0, oy: 0 };
+  latched = false;
+  jobCount = 0;
+
+  private acc = 0;
+  private rng: Rng;
+  private humor: Humor;
+  private events: SimEvent[] = [];
+  private pending: { a: Matter.Body; b: Matter.Body; vn: number; x: number; y: number }[] = [];
+  private fixed: Matter.Body[] = [];
+  private machineBodies: Matter.Body[] = [];
+  private recentCargo: string[] = [];
+  private idleT = 0;
+  private gustT = 3;
+  private gust = 0;
+  private gustLeft = 0;
+  private windPhase = 0;
+  private previousBest = 0;
+  private recordSaid = false;
+  private timeLowSaid = false;
+  private pinkPraised = false;
+  private seenWeather = new Set<string>();
+  private oneMorePending = false;
+  private reachT = 0;
+  private lastImpactAt = -1;
+
+  constructor(opts: SimOptions = {}) {
+    this.rng = new Rng(opts.seed);
+    this.humor = new Humor(opts.rand ?? (() => this.rng.next()));
+    this.engine = Engine.create({ enableSleeping: false });
+    this.engine.gravity.y = 1;
+    this.engine.gravity.scale = 0.0015;
+    this.engine.positionIterations = 8;
+    this.engine.velocityIterations = 6;
+    this.engine.constraintIterations = 3;
+    Events.on(this.engine, 'collisionStart', (ev) => this.onCollisions(ev));
+    this.boom = this.makeBoom(MACHINES[0]);
+    this.buildFixed();
+    this.buildMachineBodies();
+  }
+
+  get machine(): MachineDef {
+    return MACHINES[this.machineIndex];
+  }
+
+  // ---------------------------------------------------------------- julkinen API
+
+  startAttract(): void {
+    this.resetWorld();
+    this.mode = 'attract';
+    this.round = new Round();
+    this.nextJob();
+  }
+
+  startRound(previousBest = 0): void {
+    this.resetWorld();
+    this.mode = 'playing';
+    this.round = new Round();
+    this.previousBest = previousBest;
+    this.humor.reset();
+    this.emit({ type: 'roundStart' });
+    this.say('start');
+    this.nextJob();
+  }
+
+  /** Reaaliaikainen päivitys: ajaa kiinteitä askeleita kertyneen ajan verran. */
+  update(dt: number): void {
+    if (this.paused) return;
+    const real = Math.min(dt, 0.1);
+    if (this.slowT > 0) {
+      this.slowT -= real;
+      this.timeScale = this.slowT > 0 ? 0.32 : 1;
+    }
+    this.acc += real * this.timeScale;
+    let n = 0;
+    while (this.acc >= STEP && n < 14) {
+      this.step(STEP);
+      this.acc -= STEP;
+      n++;
+    }
+    if (n >= 14) this.acc = 0;
+  }
+
+  drainEvents(): SimEvent[] {
+    if (this.events.length === 0) return [];
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+
+  pointerDown(x: number, y: number, touch = false): boolean {
+    if (this.paused || this.mode === 'over') return false;
+    const c = this.cargo;
+    if (!c) return false;
+    this.pointer.x = x;
+    this.pointer.y = y;
+    if (this.phase === 'carrying' && this.latched) {
+      // Keskeytynyt kosketus: jatketaan samasta kohdasta ilman hyppäystä.
+      this.latched = false;
+      this.pointer.down = true;
+      this.pointer.ox = c.body.position.x - x;
+      this.pointer.oy = c.body.position.y - y;
+      return true;
+    }
+    if (this.phase !== 'idle') return false;
+    const pad = touch ? 64 : 44;
+    const b = c.body.bounds;
+    if (x < b.min.x - pad || x > b.max.x + pad || y < b.min.y - pad || y > b.max.y + pad) return false;
+    this.pointer.down = true;
+    this.pointer.ox = clamp(c.body.position.x - x, -c.def.w / 2, c.def.w / 2);
+    this.pointer.oy = clamp(c.body.position.y - y, -c.def.h / 2, c.def.h / 2);
+    this.phase = 'reaching';
+    this.phaseT = 0;
+    this.reachT = 0;
+    this.idleT = 0;
+    return true;
+  }
+
+  pointerMove(x: number, y: number): void {
+    this.pointer.x = x;
+    this.pointer.y = y;
+  }
+
+  pointerUp(): void {
+    if (!this.pointer.down) return;
+    this.pointer.down = false;
+    if (this.phase === 'reaching') {
+      this.phase = 'idle';
+      this.phaseT = 0;
+    } else if (this.phase === 'carrying') {
+      this.release();
+    }
+  }
+
+  /** Kosketus keskeytyi (järjestelmäele, välilehden vaihto): kuorma jää roikkumaan, ei putoa. */
+  pointerCancel(): void {
+    if (!this.pointer.down) return;
+    this.pointer.down = false;
+    if (this.phase === 'reaching') {
+      this.phase = 'idle';
+      this.phaseT = 0;
+    } else if (this.phase === 'carrying') {
+      this.latched = true;
+    }
+  }
+
+  /** Näkymän kehystys: alue, jonka kameran pitää näyttää. */
+  focusBounds(): { minX: number; maxX: number; minY: number; maxY: number } {
+    const m = this.machine;
+    let minX = -70;
+    let maxX = frontX(m) + 120;
+    let minY = -(m.pivotH + 150);
+    const job = this.job;
+    if (job) {
+      const ch = job.cargo.h;
+      const cw = job.cargo.w;
+      maxX = Math.max(maxX, job.pickup.x + cw / 2 + 50, this.zone.x + this.zone.w / 2 + 70);
+      minY = Math.min(minY, job.pickup.y - ch - 130, this.zone.y - ch - 150);
+      const a = Math.min(job.pickup.x, this.zone.x) - cw;
+      const b = Math.max(job.pickup.x, this.zone.x) + cw;
+      for (const s of this.statics) {
+        if (s.broken || s.spec.kind === 'van') continue;
+        if (s.x + s.spec.w / 2 > a && s.x - s.spec.w / 2 < b) minY = Math.min(minY, s.spec.top - ch - 110);
+      }
+      if (job.move?.type === 'van') maxX = Math.max(maxX, job.move.toX + 110);
+      const c = this.cargo;
+      if (c && !c.attached) {
+        maxX = Math.max(maxX, c.body.bounds.max.x + 50);
+      }
+    }
+    return { minX, maxX: Math.min(maxX, WORLD_RIGHT), minY, maxY: 60 };
+  }
+
+  /** Testien ja demotilan apu: pakottaa kierroksen tietylle koneelle. */
+  debugJumpToMachine(index: number): void {
+    const mi = clamp(index, 0, MACHINES.length - 1);
+    this.round.lifts = mi * 3;
+    this.clearJob();
+    this.setMachine(mi);
+    this.machineOffsetX = 0;
+    this.phase = 'idle';
+    this.nextJob();
+  }
+
+  // ---------------------------------------------------------------- maailma
+
+  private makeBoom(m: MachineDef): BoomState {
+    const ang = 0.5;
+    const len = m.boomMin + 20;
+    const tip = { x: Math.cos(ang) * len, y: pivotY(m) - Math.sin(ang) * len };
+    return { ang, len, angVel: 0, lenVel: 0, tip, tipVel: { x: 0, y: 0 } };
+  }
+
+  private tag(body: Matter.Body, tag: Tag): Matter.Body {
+    (body.plugin as { tag?: Tag }).tag = tag;
+    return body;
+  }
+
+  private buildFixed(): void {
+    const ground = Bodies.rectangle((WORLD_LEFT + WORLD_RIGHT) / 2, 200, WORLD_RIGHT - WORLD_LEFT + 2400, 400, {
+      isStatic: true, friction: 0.95,
+    });
+    const wallL = Bodies.rectangle(WORLD_LEFT - 60, -900, 120, 2600, { isStatic: true, friction: 0 });
+    const wallR = Bodies.rectangle(WORLD_RIGHT + 760, -900, 120, 2600, { isStatic: true, friction: 0 });
+    this.fixed = [this.tag(ground, { kind: 'ground' }), this.tag(wallL, { kind: 'wall' }), this.tag(wallR, { kind: 'wall' })];
+    Composite.add(this.engine.world, this.fixed);
+  }
+
+  private buildMachineBodies(): void {
+    for (const b of this.machineBodies) Composite.remove(this.engine.world, b);
+    const m = this.machine;
+    const f = frontX(m);
+    const deck = 2 * m.wheelR + 14;
+    const left = WORLD_LEFT;
+    const chassis = Bodies.rectangle((left + f) / 2, -deck / 2, f - left, deck, { isStatic: true, friction: 0 });
+    // Kalteva "katto": koneen päälle pudonnut kuorma liukuu keulan eteen eikä jää jumiin.
+    const roofTop = m.pivotH + 150;
+    const ramp = Bodies.fromVertices(0, 0, [[
+      { x: left, y: -roofTop }, { x: f, y: -deck }, { x: left, y: -deck },
+    ]], { isStatic: true, friction: 0 });
+    Body.setPosition(ramp, { x: left + (f - left) / 3, y: -deck - (roofTop - deck) / 3 });
+    this.machineBodies = [this.tag(chassis, { kind: 'machine' }), this.tag(ramp, { kind: 'machine' })];
+    Composite.add(this.engine.world, this.machineBodies);
+  }
+
+  private resetWorld(): void {
+    this.clearJob();
+    this.events = [];
+    this.pending = [];
+    this.time = 0;
+    this.acc = 0;
+    this.timeScale = 1;
+    this.slowT = 0;
+    this.phase = 'idle';
+    this.phaseT = 0;
+    this.paused = false;
+    this.pointer.down = false;
+    this.latched = false;
+    this.machineOffsetX = 0;
+    this.transitionT = 0;
+    this.lighting = 0;
+    this.jobCount = 0;
+    this.recentCargo = [];
+    this.recordSaid = false;
+    this.timeLowSaid = false;
+    this.pinkPraised = false;
+    this.oneMorePending = false;
+    this.seenWeather.clear();
+    this.setMachine(0);
+  }
+
+  private setMachine(index: number): void {
+    this.machineIndex = index;
+    this.envIndex = index;
+    this.boom = this.makeBoom(this.machine);
+    this.buildMachineBodies();
+  }
+
+  private clearJob(): void {
+    const w = this.engine.world;
+    if (this.cargo) {
+      Composite.remove(w, this.cargo.body);
+      this.cargo = null;
+    }
+    for (const s of this.statics) Composite.remove(w, s.body);
+    for (const b of this.bases) Composite.remove(w, b);
+    this.statics = [];
+    this.bases = [];
+    this.job = null;
+    this.loadFrac = 0;
+    this.setOverload(false);
+  }
+
+  private makeCargoBody(def: CargoDef, x: number, bottomY: number): Matter.Body {
+    const body = Bodies.rectangle(x, bottomY - def.h / 2 - 0.5, def.w, def.h, {
+      chamfer: { radius: 3 },
+      friction: 0.9,
+      frictionStatic: 1.2,
+      restitution: def.material === 'plastic' ? 0.16 : 0.04,
+      frictionAir: 0.006 + def.windage * 0.012,
+    });
+    Body.setMass(body, def.mass / 100);
+    return body;
+  }
+
+  private nextJob(): void {
+    this.clearJob();
+    const attract = this.mode === 'attract';
+    const liftIndex = attract ? 0 : this.round.lifts;
+    const job = generateJob({
+      machineIndex: this.machineIndex, liftIndex, rng: this.rng, recent: this.recentCargo,
+    });
+    this.job = job;
+    this.jobCount++;
+    this.recentCargo.push(job.cargo.id);
+    if (this.recentCargo.length > 5) this.recentCargo.shift();
+    if (this.machineIndex === 5) this.lighting = Math.floor(Math.max(0, this.round.lifts - 15) / 3) % 3;
+
+    const w = this.engine.world;
+    for (const spec of job.statics) {
+      const body = Bodies.rectangle(spec.x, spec.top + spec.h / 2, spec.w, spec.h, { isStatic: true, friction: 0.9 });
+      const st: StaticRt = { spec, body, x: spec.x, dents: 0, broken: false };
+      this.tag(body, { kind: 'static', st });
+      this.statics.push(st);
+      Composite.add(w, body);
+    }
+    for (const b of job.bases) {
+      const body = this.makeCargoBody(job.cargo, b.x, b.y);
+      this.tag(body, { kind: 'base' });
+      this.bases.push(body);
+      Composite.add(w, body);
+    }
+    const body = this.makeCargoBody(job.cargo, job.pickup.x, job.pickup.y);
+    this.tag(body, { kind: 'cargo' });
+    Composite.add(w, body);
+    this.cargo = {
+      def: job.cargo, body, hp: 100, attached: false, slings: [], bornAt: this.time, restT: 0,
+      releasedAt: 0, dropHeight: 0, taut: false, everAttached: false, misplacedCount: 0, hops: 0, hopUntil: 0,
+    };
+    this.zoneHome = { x: job.zone.x, y: job.zone.y };
+    this.zone = { x: job.zone.x, y: job.zone.y, w: job.zone.w };
+    if (job.move?.type === 'van') {
+      this.zone.x = job.move.zoneFromX;
+      this.zone.w = job.move.zoneFromW;
+    } else if (job.move?.type === 'customer') {
+      this.zone.x = job.move.xs[0];
+    }
+    this.moveT = 0;
+    this.weather = job.weather;
+    this.windPhase = this.rng.range(0, 6);
+    this.gust = 0;
+    this.gustLeft = 0;
+    this.gustT = this.rng.range(2, 5);
+    this.phase = 'idle';
+    this.phaseT = 0;
+    this.idleT = 0;
+    this.pointer.down = false;
+    this.latched = false;
+    this.emit({ type: 'jobStart', job });
+
+    if (!attract) {
+      let spoke = false;
+      if (job.intro && this.round.lifts > 0) spoke = this.say(job.intro);
+      if (!spoke && job.weather !== 'clear' && !this.seenWeather.has(job.weather)) {
+        this.seenWeather.add(job.weather);
+        spoke = this.say(job.weather);
+      }
+      if (!spoke && Math.abs(job.wind) >= 0.26) this.say('wind', 0.6);
+    }
+  }
+
+  // ---------------------------------------------------------------- askel
+
+  step(h: number): void {
+    this.time += h;
+    this.phaseT += h;
+    const playing = this.mode === 'playing';
+
+    if (playing && this.phase !== 'transition') {
+      const before = this.round.timeLeft;
+      if (this.round.tick(h)) {
+        this.endRound();
+      } else if (before > 20 && this.round.timeLeft <= 20 && !this.timeLowSaid) {
+        this.timeLowSaid = true;
+        this.emit({ type: 'timeLow' });
+        this.say('timeLow');
+      } else if (this.round.timeLeft > 45) {
+        this.timeLowSaid = false;
+      }
+    }
+
+    this.updateWind(h);
+    this.updateMoves(h);
+    this.updateZone();
+    this.updateBoom(h);
+    this.updateSlings(h);
+    this.applyForces();
+    Engine.update(this.engine, h * 1000);
+    this.processCollisions();
+    this.updatePhase(h);
+  }
+
+  private updateWind(h: number): void {
+    const base = this.job ? this.job.wind : 0;
+    this.gustT -= h;
+    if (this.gustT <= 0) {
+      this.gustT = this.rng.range(3, 7);
+      this.gustLeft = this.rng.range(0.9, 1.9);
+    }
+    if (this.gustLeft > 0) {
+      this.gustLeft -= h;
+      this.gust = Math.min(1, this.gust + h * 2.5);
+    } else {
+      this.gust = Math.max(0, this.gust - h * 1.6);
+    }
+    this.wind = base * (0.62 + 0.3 * Math.sin(this.time * 0.9 + this.windPhase) + 0.55 * this.gust);
+  }
+
+  private updateMoves(h: number): void {
+    const job = this.job;
+    if (!job || !job.move) return;
+    const hurry = this.cargo?.everAttached ? 2.6 : 1;
+    this.moveT += h * hurry;
+    if (job.move.type === 'van') {
+      const mv = job.move;
+      const st = this.statics.find((s) => s.spec.id === mv.staticId);
+      const t = smooth(clamp((this.moveT - 0.5) / 1.5, 0, 1));
+      if (st && !st.broken) {
+        const x = lerp(mv.fromX, mv.toX, 1 - (1 - t) * (1 - t));
+        st.x = x;
+        Body.setPosition(st.body, { x, y: st.body.position.y });
+      }
+      const z = smooth(clamp((this.moveT - 0.9) / 0.9, 0, 1));
+      this.zoneHome.x = lerp(mv.zoneFromX, job.zone.x, z);
+      this.zone.w = lerp(mv.zoneFromW, job.zone.w, z);
+    } else {
+      const xs = job.move.xs;
+      const t1 = smooth(clamp((this.moveT - 0.7) / 0.7, 0, 1));
+      const t2 = smooth(clamp((this.moveT - 2.0) / 0.8, 0, 1));
+      this.zoneHome.x = lerp(lerp(xs[0], xs[1], t1), xs[2], t2);
+    }
+  }
+
+  /** Pinon päällä oleva kohde seuraa pohjakappaletta; kaatunut pino palauttaa kohteen maahan. */
+  private updateZone(): void {
+    const job = this.job;
+    if (!job) return;
+    this.zone.x = this.zoneHome.x;
+    this.zone.y = this.zoneHome.y;
+    if (job.zone.kind === 'stack' && this.bases.length > 0) {
+      let ok = true;
+      for (const b of this.bases) {
+        if (Math.abs(normAngle(b.angle)) > 0.22 || Math.abs(b.position.x - job.zone.x) > 34) ok = false;
+      }
+      const top = this.bases[this.bases.length - 1];
+      if (ok && Math.abs(top.bounds.min.y - job.zone.y) < 18) {
+        this.zone.x = top.position.x;
+        this.zone.y = top.bounds.min.y;
+      } else {
+        // Pino kaatui: kohde siirtyy maahan pinon viereen, konetta kohti.
+        let left = job.zone.x - job.zone.w / 2;
+        for (const b of this.bases) left = Math.min(left, b.bounds.min.x);
+        this.zone.x = Math.max(left - job.zone.w / 2 - 16, job.pickup.x + job.cargo.w / 2 + job.zone.w / 2 + 24);
+        this.zone.y = 0;
+      }
+    }
+  }
+
+  private surfaceBelow(c: CargoRt): number {
+    const b = c.body.bounds;
+    const bottom = b.max.y;
+    let top = 0;
+    const consider = (o: Matter.Body): void => {
+      const ob = o.bounds;
+      if (ob.min.x < b.max.x - 4 && ob.max.x > b.min.x + 4 && ob.min.y >= bottom - 26) top = Math.min(top, ob.min.y);
+    };
+    for (const s of this.statics) if (!s.broken) consider(s.body);
+    for (const o of this.bases) consider(o);
+    for (const o of this.machineBodies) {
+      const ob = o.bounds;
+      if (ob.min.x < b.max.x - 4 && ob.max.x > b.min.x + 4) top = Math.min(top, Math.max(ob.min.y, bottom - 26));
+    }
+    return top;
+  }
+
+  private boomTarget(): Vec | null {
+    const m = this.machine;
+    const c = this.cargo;
+    if (this.phase === 'transition') {
+      return { x: Math.cos(0.3) * (m.boomMin + 10), y: pivotY(m) - Math.sin(0.3) * (m.boomMin + 10) };
+    }
+    if (!c) return null;
+    const L = m.ropeLen;
+    const b = c.body.bounds;
+    switch (this.phase) {
+      case 'idle':
+        return clampTip(m, c.body.position.x, b.min.y - L - 12);
+      case 'reaching':
+        return clampTip(m, c.body.position.x, b.min.y - L + 2);
+      case 'carrying': {
+        let cx = this.pointer.x + this.pointer.ox;
+        let cy = this.pointer.y + this.pointer.oy;
+        const z = this.zone;
+        const job = this.job;
+        if (job) {
+          // Avustus: kohteen lähellä osoitin "tarttuu" hieman keskilinjaan.
+          const range = z.w / 2 + 44;
+          const dz = cx - z.x;
+          if (Math.abs(dz) < range && b.max.y < z.y + 12) {
+            cx -= dz * job.assist * 0.72 * (1 - Math.abs(dz) / range);
+          }
+        }
+        cx = Math.max(cx, frontX(m) + c.def.w / 2 + 14);
+        const surface = this.surfaceBelow(c);
+        cy = Math.min(cy, surface - c.def.h / 2 + 6);
+        return clampTip(m, cx, cy - c.def.h / 2 - L);
+      }
+      default:
+        return null;
+    }
+  }
+
+  private updateBoom(h: number): void {
+    const m = this.machine;
+    const bm = this.boom;
+    const target = this.boomTarget();
+    const c = this.cargo;
+    const loaded = !!c && c.attached && c.taut;
+    this.loadFrac = loaded && c ? c.def.mass / allowedLoad(m, bm.tip.x) : 0;
+    const heavy = loaded && c ? 1 - 0.28 * clamp(c.def.mass / m.capNear, 0, 1) : 1;
+    const fast = this.phase === 'idle' || this.phase === 'reaching' ? 1.5 : 1;
+
+    let wantA = 0;
+    let wantL = 0;
+    if (target) {
+      const dy = pivotY(m) - target.y;
+      const ta = clamp(Math.atan2(dy, target.x), m.angMin, m.angMax);
+      const tl = clamp(Math.hypot(target.x, dy), m.boomMin, m.boomMax);
+      wantA = clamp((ta - bm.ang) * 6, -m.angSpeed * heavy * fast, m.angSpeed * heavy * fast);
+      wantL = clamp((tl - bm.len) * 6, -m.extSpeed * heavy * fast, m.extSpeed * heavy * fast);
+    }
+    const accA = m.angSpeed * 2.6 * h;
+    const accL = m.extSpeed * 2.6 * h;
+    bm.angVel += clamp(wantA - bm.angVel, -accA, accA);
+    bm.lenVel += clamp(wantL - bm.lenVel, -accL, accL);
+
+    // Yksinkertaistettu ylikuormasuoja: puomi ei liiku ulospäin, kun raja ylittyy.
+    const over = this.loadFrac > 1;
+    if (over) {
+      if (bm.lenVel > 0) bm.lenVel = 0;
+      if (bm.angVel < 0 && bm.ang > 0) bm.angVel = 0;
+      if (bm.angVel > 0 && bm.ang < 0) bm.angVel = 0;
+    }
+    this.setOverload(over);
+
+    const px = bm.tip.x;
+    const py = bm.tip.y;
+    bm.ang = clamp(bm.ang + bm.angVel * h, m.angMin, m.angMax);
+    bm.len = clamp(bm.len + bm.lenVel * h, m.boomMin, m.boomMax);
+    bm.tip.x = Math.cos(bm.ang) * bm.len;
+    bm.tip.y = pivotY(m) - Math.sin(bm.ang) * bm.len;
+    bm.tipVel.x = (bm.tip.x - px) / h;
+    bm.tipVel.y = (bm.tip.y - py) / h;
+  }
+
+  private setOverload(on: boolean): void {
+    if (on === this.overloaded) return;
+    this.overloaded = on;
+    this.emit({ type: 'overload', on });
+    if (on && this.mode === 'playing') this.say('overload');
+  }
+
+  private attachPoint(c: CargoRt, local: Vec): Vec {
+    const a = c.body.angle;
+    const cs = Math.cos(a);
+    const sn = Math.sin(a);
+    return {
+      x: c.body.position.x + local.x * cs - local.y * sn,
+      y: c.body.position.y + local.x * sn + local.y * cs,
+    };
+  }
+
+  private attach(): void {
+    const c = this.cargo;
+    if (!c || c.attached) return;
+    const m = this.machine;
+    const tip = this.boom.tip;
+    const hw = c.def.w * 0.38;
+    const nominal = Math.hypot(hw, m.ropeLen);
+    for (const sx of [-1, 1]) {
+      const local = { x: sx * hw, y: -c.def.h / 2 };
+      const p = this.attachPoint(c, local);
+      const dist = Math.hypot(p.x - tip.x, p.y - tip.y);
+      c.slings.push({ local, len: Math.max(nominal, dist + 1), nominal, acc: 0 });
+    }
+    c.attached = true;
+    if (c.everAttached && c.misplacedCount > 0 && this.mode === 'playing') this.say('recover', 0.5);
+    c.everAttached = true;
+    c.restT = 0;
+    c.hops = 0;
+    this.phase = 'carrying';
+    this.phaseT = 0;
+    this.emit({ type: 'attach', x: c.body.position.x, y: c.body.bounds.min.y });
+  }
+
+  private detach(): void {
+    const c = this.cargo;
+    if (!c) return;
+    c.slings = [];
+    c.attached = false;
+    c.taut = false;
+  }
+
+  private release(): void {
+    const c = this.cargo;
+    if (!c || !c.attached) return;
+    const height = Math.max(0, this.surfaceBelow(c) - c.body.bounds.max.y);
+    this.detach();
+    // Kohteen yllä vaakaliike vaimenee hieman: anteeksiantava irrotus.
+    const job = this.job;
+    if (job && Math.abs(c.body.position.x - this.zone.x) < this.zone.w / 2 + 30) {
+      const v = Body.getVelocity(c.body);
+      Body.setVelocity(c.body, { x: v.x * (1 - 0.6 * job.assist), y: v.y });
+      Body.setAngularVelocity(c.body, Body.getAngularVelocity(c.body) * (1 - 0.5 * job.assist));
+    }
+    c.releasedAt = this.time;
+    c.dropHeight = height;
+    c.restT = 0;
+    this.latched = false;
+    this.phase = 'released';
+    this.phaseT = 0;
+    this.emit({ type: 'release', x: c.body.position.x, y: c.body.position.y, height });
+  }
+
+  /**
+   * Nostoliinat: yksisuuntaiset (vain vetävät) etäisyysrajoitteet puomin kärjestä
+   * kuorman yläkulmiin. Ratkaistaan nopeustasolla peräkkäisillä impulsseilla ennen
+   * fysiikka-askelta, jolloin kuorma heiluu oikeana jäykkänä heilurina.
+   */
+  private updateSlings(h: number): void {
+    const c = this.cargo;
+    if (!c || !c.attached) return;
+    const body = c.body;
+    const tv = this.boom.tipVel;
+    // Kärjen sijainti askeleen alussa: sama ajanhetki kuin kappaleen sijainnilla.
+    const tip = { x: this.boom.tip.x - tv.x * h, y: this.boom.tip.y - tv.y * h };
+    const G = 1e6 * this.engine.gravity.scale * this.engine.gravity.y;
+    const bv = Body.getVelocity(body);
+    let vx = bv.x * 60;
+    let vy = bv.y * 60 + G * h;
+    let w = Body.getAngularVelocity(body) * 60;
+    const invM = 1 / body.mass;
+    const invI = 1 / body.inertia;
+    let taut = false;
+    const rows: { rx: number; ry: number; nx: number; ny: number; bias: number; k: number; s: (typeof c.slings)[number] }[] = [];
+    for (const s of c.slings) {
+      if (s.len > s.nominal) s.len = Math.max(s.nominal, s.len - 280 * h);
+      s.acc = 0;
+      const p = this.attachPoint(c, s.local);
+      const dx = p.x - tip.x;
+      const dy = p.y - tip.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < s.len - 0.6 || dist < 1e-6) continue;
+      taut = true;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const rx = p.x - body.position.x;
+      const ry = p.y - body.position.y;
+      const rn = rx * ny - ry * nx;
+      rows.push({
+        rx, ry, nx, ny, s,
+        bias: Math.min(700, (0.22 / h) * Math.max(0, dist - s.len - 0.4)),
+        k: invM + invI * rn * rn,
+      });
+    }
+    c.taut = taut;
+    if (rows.length === 0) return;
+    for (let it = 0; it < 10; it++) {
+      for (const r of rows) {
+        const pvx = vx - w * r.ry;
+        const pvy = vy + w * r.rx;
+        const vrel = (pvx - tv.x) * r.nx + (pvy - tv.y) * r.ny;
+        let lam = -(vrel + r.bias) / r.k;
+        const prev = r.s.acc;
+        r.s.acc = Math.min(0, prev + lam);
+        lam = r.s.acc - prev;
+        if (lam === 0) continue;
+        vx += lam * r.nx * invM;
+        vy += lam * r.ny * invM;
+        w += invI * lam * (r.rx * r.ny - r.ry * r.nx);
+      }
+    }
+    Body.setVelocity(body, { x: vx / 60, y: (vy - G * h) / 60 });
+    Body.setAngularVelocity(body, w / 60);
+  }
+
+  private applyForces(): void {
+    const c = this.cargo;
+    if (!c) return;
+    const airborne = c.attached ? c.taut : this.phase === 'released';
+    if (airborne && this.wind !== 0) {
+      const f = this.wind * c.def.windage * 0.00036 * c.body.mass;
+      Body.applyForce(c.body, c.body.position, { x: f, y: 0 });
+    }
+    const job = this.job;
+    if (job && c.attached && c.taut) {
+      // Heilunnan vaimennus: alkupään koneilla reilu, loppupäässä niukka. Kohteen yllä lisäapu.
+      const dz = Math.abs(c.body.position.x - this.zone.x);
+      const near = dz < this.zone.w / 2 + 50 ? 0.03 * job.assist : 0;
+      const k = 1 - (0.003 + 0.011 * job.assist + near);
+      const v = Body.getVelocity(c.body);
+      const tvx = this.boom.tipVel.x / 60;
+      Body.setVelocity(c.body, { x: tvx + (v.x - tvx) * k, y: v.y });
+      Body.setAngularVelocity(c.body, Body.getAngularVelocity(c.body) * k);
+      if (this.mode === 'playing' && Math.abs(c.body.position.x - this.boom.tip.x) > (this.machine.ropeLen + c.def.h / 2) * 0.62) {
+        this.say('swing', 0.5);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- törmäykset
+
+  private onCollisions(ev: Matter.IEventCollision<Matter.Engine>): void {
+    for (const pair of ev.pairs) {
+      const a = pair.bodyA;
+      const b = pair.bodyB;
+      const ta = tagOf(a).kind;
+      const tb = tagOf(b).kind;
+      if (ta !== 'cargo' && tb !== 'cargo' && ta !== 'base' && tb !== 'base') continue;
+      const va = Body.getVelocity(a);
+      const vb = Body.getVelocity(b);
+      const n = pair.collision.normal;
+      let vn = Math.abs((va.x - vb.x) * n.x + (va.y - vb.y) * n.y) * 60;
+      const spin = (body: Matter.Body): number => {
+        if (body.isStatic) return 0;
+        const bb = body.bounds;
+        return Math.abs(Body.getAngularVelocity(body)) * 60 * Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y) * 0.22;
+      };
+      vn += spin(a) + spin(b);
+      const s = pair.collision.supports[0];
+      const x = s ? s.x : (a.position.x + b.position.x) / 2;
+      const y = s ? s.y : (a.position.y + b.position.y) / 2;
+      this.pending.push({ a, b, vn, x, y });
+    }
+  }
+
+  private processCollisions(): void {
+    if (this.pending.length === 0) return;
+    const list = this.pending;
+    this.pending = [];
+    for (const p of list) {
+      const c = this.cargo;
+      const aIsCargo = c && p.a === c.body;
+      const bIsCargo = c && p.b === c.body;
+      if (!c || (!aIsCargo && !bIsCargo)) {
+        if (p.vn > 160 && this.time - this.lastImpactAt > 0.08) {
+          this.lastImpactAt = this.time;
+          this.emit({ type: 'impact', x: p.x, y: p.y, speed: p.vn, material: this.job?.cargo.material ?? 'wood', hard: false });
+        }
+        continue;
+      }
+      const other = aIsCargo ? p.b : p.a;
+      const tag = tagOf(other);
+      const young = this.time - c.bornAt < 0.5;
+      if (young) continue;
+
+      if (tag.kind === 'static' && tag.st && tag.st.spec.breakable && !tag.st.broken) {
+        const st = tag.st;
+        const br = st.spec.breakable!;
+        const sev = p.vn * Math.pow(c.def.mass / 1000, 0.3);
+        if (sev > br.tough || (sev > br.tough * 0.55 && st.dents >= 1)) {
+          this.breakProp(st);
+        } else if (sev > br.tough * 0.55) {
+          st.dents++;
+          this.emit({ type: 'propHit', x: p.x, y: p.y, spec: st.spec });
+        }
+      }
+
+      const safe = safeSpeed(c.def);
+      if (p.vn > 70 && this.time - this.lastImpactAt > 0.06) {
+        this.lastImpactAt = this.time;
+        this.emit({ type: 'impact', x: p.x, y: p.y, speed: p.vn, material: c.def.material, hard: p.vn > safe });
+      }
+      if (p.vn > safe && this.mode !== 'attract' && this.time > c.hopUntil) {
+        c.hp -= (100 * (p.vn - safe)) / (breakSpeed(c.def) - safe);
+        if (c.hp <= 0) {
+          this.breakCargo();
+          return;
+        }
+      }
+    }
+  }
+
+  private breakProp(st: StaticRt): void {
+    if (st.broken) return;
+    st.broken = true;
+    Composite.remove(this.engine.world, st.body);
+    const br = st.spec.breakable!;
+    const playing = this.mode === 'playing';
+    const loss = playing ? this.round.propertyDamage(br.penalty) : 0;
+    this.emit({ type: 'propBroken', x: st.x, y: st.spec.top + st.spec.h / 2, spec: st.spec, loss });
+    if (!playing) return;
+    const ev: HumorEvent = st.spec.kind === 'van' ? 'vanHit' : st.spec.kind === 'coffee' ? 'coffeeHit' : 'propDamage';
+    this.say(ev);
+    if (br.major) this.registerMistake('damage');
+  }
+
+  private breakCargo(): void {
+    const c = this.cargo;
+    if (!c) return;
+    const b = c.body;
+    this.emit({ type: 'cargoBroken', x: b.position.x, y: b.position.y, w: c.def.w, h: c.def.h, angle: b.angle, def: c.def });
+    this.detach();
+    Composite.remove(this.engine.world, b);
+    this.cargo = null;
+    this.pointer.down = false;
+    this.latched = false;
+    if (this.mode !== 'playing') {
+      this.phase = 'failed';
+      this.phaseT = 0;
+      return;
+    }
+    this.say(c.def.material === 'glass' ? 'breakGlass' : 'break');
+    this.slowT = 0.75;
+    this.registerMistake('broken');
+    this.phase = 'failed';
+    this.phaseT = 0;
+  }
+
+  private registerMistake(reason: 'broken' | 'lost' | 'damage'): void {
+    this.round.mistake();
+    this.emit({ type: 'mistake', mistakes: this.round.mistakes, reason });
+    if (this.round.mistakes === 2) this.say('lastChance');
+    if (this.round.over && reason === 'damage' && this.phase !== 'failed') {
+      // Vakava omaisuusvahinko voi päättää kierroksen kesken noston.
+      if (this.cargo?.attached) this.detach();
+      this.pointer.down = false;
+      this.phase = 'failed';
+      this.phaseT = 0;
+      this.slowT = 0.6;
+    }
+  }
+
+  // ---------------------------------------------------------------- vaiheet
+
+  private updatePhase(h: number): void {
+    if (this.mode === 'over') return;
+    const c = this.cargo;
+    switch (this.phase) {
+      case 'idle': {
+        if (this.mode === 'playing') {
+          this.idleT += h;
+          if (this.idleT > 13) {
+            this.idleT = 0;
+            this.say('idle');
+          }
+        }
+        if (c && this.time - c.bornAt > 1 && this.isLost(c)) this.loseCargo();
+        else if (c) this.maybeRight(c, h);
+        break;
+      }
+      case 'reaching': {
+        if (!c) break;
+        this.reachT += h;
+        const m = this.machine;
+        const want = clampTip(m, c.body.position.x, c.body.bounds.min.y - m.ropeLen + 2);
+        const d = Math.hypot(this.boom.tip.x - want.x, this.boom.tip.y - want.y);
+        if (d < 22 || (this.reachT > 0.9 && d < 60)) this.attach();
+        else if (this.reachT > 2.5) {
+          this.phase = 'idle';
+          this.pointer.down = false;
+        }
+        break;
+      }
+      case 'carrying': {
+        if (c && this.isOutOfWorld(c)) this.loseCargo();
+        break;
+      }
+      case 'released': {
+        if (!c) break;
+        if (this.isOutOfWorld(c)) {
+          this.loseCargo();
+          break;
+        }
+        const v = Body.getVelocity(c.body);
+        const speed = Math.hypot(v.x, v.y) * 60;
+        const spin = Math.abs(Body.getAngularVelocity(c.body)) * 60;
+        if (speed < 14 && spin < 0.12) c.restT += h;
+        else c.restT = 0;
+        if (c.restT > 0.28 || this.phaseT > 6) this.evaluate(c);
+        break;
+      }
+      case 'success': {
+        if (this.phaseT >= SUCCESS_HOLD) {
+          if (this.mode === 'playing' && this.round.machineIndex > this.machineIndex) this.startTransition();
+          else this.nextJob();
+        }
+        break;
+      }
+      case 'failed': {
+        if (this.phaseT >= FAIL_HOLD) {
+          if (this.round.over) this.endRound();
+          else this.nextJob();
+        }
+        break;
+      }
+      case 'transition':
+        this.updateTransition(h);
+        break;
+    }
+  }
+
+  /**
+   * Kaatunut mutta ehjä kuorma pomppaa takaisin pystyyn, jotta sen voi nostaa uudelleen.
+   * Sarjakuvamainen oikaisu on tarkoituksella näkyvä: peli ei jää jumiin kyljelleen jääneeseen kuormaan.
+   */
+  private maybeRight(c: CargoRt, h: number): void {
+    const ang = normAngle(c.body.angle);
+    if (Math.abs(ang) < 0.3 || c.hops >= 4) return;
+    const v = Body.getVelocity(c.body);
+    const still = Math.hypot(v.x, v.y) * 60 < 14 && Math.abs(Body.getAngularVelocity(c.body)) * 60 < 0.12;
+    c.restT = still ? c.restT + h : 0;
+    if (c.restT < 0.3) return;
+    const G = 1e6 * this.engine.gravity.scale;
+    const rise = Math.max(c.def.w, c.def.h) * 0.5 + 16;
+    const vy = Math.sqrt(2 * G * rise);
+    const T = (2 * vy) / G;
+    Body.setVelocity(c.body, { x: 0, y: -vy / 60 });
+    Body.setAngularVelocity(c.body, -ang / T / 60);
+    c.hops++;
+    c.hopUntil = this.time + T + 0.5;
+    c.restT = 0;
+    c.dropHeight = 0;
+    this.phase = 'released';
+    this.phaseT = 0;
+  }
+
+  private isOutOfWorld(c: CargoRt): boolean {
+    const p = c.body.position;
+    return p.y > 300 || p.x < WORLD_LEFT - 20 || p.x > WORLD_RIGHT + 700;
+  }
+
+  private isLost(c: CargoRt): boolean {
+    if (this.isOutOfWorld(c)) return true;
+    const m = this.machine;
+    const b = c.body;
+    const want = { x: b.position.x, y: b.bounds.min.y - m.ropeLen + 2 };
+    const got = clampTip(m, want.x, want.y);
+    return Math.hypot(got.x - want.x, got.y - want.y) > 46;
+  }
+
+  private loseCargo(): void {
+    const c = this.cargo;
+    if (!c) return;
+    this.detach();
+    this.pointer.down = false;
+    if (this.mode !== 'playing') {
+      this.nextJob();
+      return;
+    }
+    this.say('lost');
+    this.slowT = 0;
+    this.registerMistake('lost');
+    this.phase = 'failed';
+    this.phaseT = 0.5;
+  }
+
+  /** Arvioi lasketun kuorman: onnistuminen, harhalasku tai menetys. */
+  private evaluate(c: CargoRt): void {
+    const job = this.job;
+    if (!job) return;
+    const z = this.zone;
+    const b = c.body;
+    const tol = (z.w - c.def.w) / 2 + 6;
+    const dx = b.position.x - z.x;
+    const ang = Math.abs(normAngle(b.angle));
+    const onSurface = Math.abs(b.bounds.max.y - z.y) < 15;
+    if (Math.abs(dx) <= tol && onSurface && ang < 0.3) {
+      const quality = clamp(1 - Math.abs(dx) / tol, 0, 1);
+      const perfect = Math.abs(dx) <= Math.max(5, job.slack * 0.15) && ang < 0.06;
+      this.onSuccess(c, quality, perfect);
+      return;
+    }
+    if (this.isLost(c)) {
+      this.loseCargo();
+      return;
+    }
+    c.misplacedCount++;
+    const near = Math.abs(dx) < z.w * 0.5 + c.def.w * 0.5 + 60;
+    this.emit({ type: 'misplaced', near });
+    if (this.mode === 'playing') {
+      if (c.dropHeight > 60) this.say('drop');
+      else this.say(near ? 'nearMiss' : 'misplaced');
+    }
+    this.phase = 'idle';
+    this.phaseT = 0;
+    this.idleT = 0;
+  }
+
+  private onSuccess(c: CargoRt, quality: number, perfect: boolean): void {
+    const job = this.job!;
+    this.phase = 'success';
+    this.phaseT = 0;
+    const b = c.body;
+    if (this.mode !== 'playing') {
+      this.emit({
+        type: 'success', x: b.position.x, y: b.bounds.min.y, quality,
+        result: { points: 0, timeAdded: 0, multiplier: 1, streak: 0, perfect, upgraded: false, machineIndex: this.machineIndex },
+      });
+      return;
+    }
+    const wasFirst = this.round.lifts === 0;
+    const result = this.round.success(job.difficulty, quality, perfect);
+    this.emit({ type: 'success', x: b.position.x, y: b.bounds.min.y, quality, result });
+    if (!this.recordSaid && this.previousBest > 0 && this.round.score > this.previousBest) {
+      this.recordSaid = true;
+      this.emit({ type: 'record' });
+      this.say('record');
+      return;
+    }
+    if (job.lastLiftGag) {
+      this.oneMorePending = true;
+    }
+    if (this.machineIndex === 3 && !this.pinkPraised) {
+      this.pinkPraised = true;
+      this.say('pinkPraise');
+      return;
+    }
+    if (result.upgraded) return; // uuden koneen repliikki tulee vaihdon yhteydessä
+    if (wasFirst) this.say('firstSuccess');
+    else if (result.streak === 5) this.say('combo5');
+    else if (c.dropHeight > 70) this.say('drop', 0.8);
+    else if (result.streak >= 3 && result.streak % 2 === 1) this.say('combo', 0.8);
+    else if (perfect) this.say('perfect', 0.85);
+    else this.say('good', 0.6);
+  }
+
+  private startTransition(): void {
+    this.transitionTo = this.round.machineIndex;
+    this.phase = 'transition';
+    this.phaseT = 0;
+    this.transitionT = 0;
+    this.swapped = false;
+    this.emit({ type: 'upgradeStart', from: this.machineIndex, to: this.transitionTo });
+  }
+
+  private updateTransition(h: number): void {
+    this.transitionT += h;
+    const t = this.transitionT;
+    const prev = this.machineOffsetX;
+    if (!this.swapped) {
+      const k = clamp(t / TRANSITION_SWAP, 0, 1);
+      this.machineOffsetX = -780 * k * k;
+      if (t >= TRANSITION_SWAP) {
+        this.swapped = true;
+        this.clearJob();
+        this.setMachine(this.transitionTo);
+        this.machineOffsetX = -780;
+        this.emit({ type: 'upgradeSwap', machineIndex: this.machineIndex });
+        const key = `machine${this.machineIndex + 1}` as HumorEvent;
+        if (this.oneMorePending) {
+          this.oneMorePending = false;
+          this.say('oneMore');
+        } else if (!this.say(key)) {
+          this.say('newMachine');
+        }
+      }
+    } else {
+      const k = clamp((t - TRANSITION_SWAP) / (TRANSITION_TIME - TRANSITION_SWAP - 0.25), 0, 1);
+      const e = 1 - Math.pow(1 - k, 3);
+      this.machineOffsetX = -780 * (1 - e);
+    }
+    this.wheelSpin += (this.machineOffsetX - prev) / this.machine.wheelR;
+    if (t >= TRANSITION_TIME) {
+      this.machineOffsetX = 0;
+      this.emit({ type: 'upgradeEnd', machineIndex: this.machineIndex });
+      this.nextJob();
+    }
+  }
+
+  private endRound(): void {
+    if (this.mode === 'over') return;
+    if (this.cargo?.attached) this.detach();
+    this.pointer.down = false;
+    this.latched = false;
+    this.mode = 'over';
+    this.setOverload(false);
+    if (!this.round.over) this.round.over = true;
+    const summary = this.round.summary();
+    this.say(summary.reason === 'mistakes' ? 'gameOver' : 'timeUp');
+    this.emit({ type: 'roundEnd', summary });
+  }
+
+  // ---------------------------------------------------------------- apurit
+
+  private emit(e: SimEvent): void {
+    this.events.push(e);
+    if (this.events.length > 400) this.events.splice(0, 200);
+  }
+
+  private say(event: HumorEvent, chance = 1): boolean {
+    if (this.mode === 'attract') return false;
+    const line = this.humor.say(event, this.time, chance);
+    if (!line) return false;
+    this.emit({ type: 'say', line });
+    return true;
+  }
+
+  /** Voiko koukku tarttua kuormaan sen nykyisessä paikassa. */
+  canGrab(): boolean {
+    const c = this.cargo;
+    return !!c && this.phase === 'idle' && canReachTip(this.machine, c.body.position.x, c.body.bounds.min.y - this.machine.ropeLen, -40);
+  }
+}
