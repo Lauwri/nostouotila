@@ -1,5 +1,5 @@
 {
-  "name": "kylla-se-nousee",
+  "name": "nosto-uotilan-nosto-palvelu",
   "version": "1.0.0",
   "private": true,
   "description": "KYLLÄ SE NOUSEE! – Nostopalvelu Uotila Oy:n selainpeli",
@@ -17,6 +17,7 @@
     "matter-js": "^0.20.0"
   },
   "devDependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@types/matter-js": "^0.20.2",
     "@types/node": "^26.6.11",
     "typescript": "^5.9.0",

@@ -412,7 +412,8 @@ export class Sim {
   private nextJob(): void {
     this.clearJob();
     const attract = this.mode === 'attract';
-    const liftIndex = attract ? 0 : this.round.lifts;
+    // Demossa kierrätetään koneen tyypillisiä tehtäviä ilman käsikirjoitettua ensimmäistä nostoa.
+    const liftIndex = attract ? this.machineIndex * 3 + 1 + (this.jobCount % 2) : this.round.lifts;
     const job = generateJob({
       machineIndex: this.machineIndex, liftIndex, rng: this.rng, recent: this.recentCargo,
     });

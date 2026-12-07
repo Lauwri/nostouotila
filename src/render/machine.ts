@@ -178,9 +178,14 @@ function drawBoom(ctx: Ctx, m: MachineDef, pose: MachinePose, pal: Pal, chrome: 
   ctx.rect(-10, -T0 / 2, base - 4, T0);
   ctx.clip();
   const deco = chrome ? '#10151b' : '#ffffff';
-  text(ctx, 'NOSTOPALVELU UOTILA', tx, 1, T0 * 0.5, deco, 'left', 900);
-  ctx.globalAlpha = 0.9;
-  text(ctx, m.short, base - 24, 1, T0 * 0.34, deco, 'right', 800);
+  // Yritysnimi jatkeen ulkopäähän, jossa se näkyy ohjaamon takaa; mallinimi vain jos tilaa riittää.
+  ctx.font = `900 ${T0 * 0.5}px ${FONT}`;
+  const labelW = ctx.measureText('NOSTOPALVELU UOTILA').width;
+  text(ctx, 'NOSTOPALVELU UOTILA', base - 22, 1, T0 * 0.5, deco, 'right', 900);
+  if (base - 22 - labelW - 16 > tx + 40) {
+    ctx.globalAlpha = 0.85;
+    text(ctx, m.short, base - 22 - labelW - 16, 1, T0 * 0.34, deco, 'right', 800);
+  }
   ctx.restore();
   // Puomin pää: nostopää ja koukun kiinnitys
   const hx = pose.len;

@@ -79,15 +79,30 @@ export class Renderer {
     const padB = portrait ? Math.max(120, this.vh * 0.2) : Math.min(84, this.vh * 0.18);
     const padX = portrait ? 6 : 16;
     // Pystynäytöllä koneen perä saa jäädä hieman ruudun ulkopuolelle.
-    const minX = portrait ? b.minX + 30 : b.minX - 150;
-    const bw = b.maxX - minX;
+    let minX = portrait ? b.minX + 30 : b.minX - 222;
+    let maxX = b.maxX;
+    const sim = this.sim;
+    const c = sim.cargo;
+    const close = portrait && !!c && c.everAttached && sim.phase !== 'idle' && sim.phase !== 'transition' && sim.mode !== 'over';
+    if (close && c) {
+      // Kapealla näytöllä lähikuva: kun kuorma on koukussa, rajataan kuorman ja kohteen ympärille.
+      const cb = c.body.bounds;
+      const lo = Math.min(cb.min.x, sim.zone.x - sim.zone.w / 2) - 90;
+      const hi = Math.max(cb.max.x, sim.zone.x + sim.zone.w / 2) + 90;
+      const span = Math.max(hi - lo, 600);
+      const mid = (lo + hi) / 2;
+      minX = Math.max(minX, mid - span / 2);
+      maxX = Math.min(Math.max(maxX, hi), minX + span);
+      minX = Math.min(minX, maxX - span);
+    }
+    const bw = maxX - minX;
     const bh = b.maxY - b.minY;
     const availW = this.vw - padX * 2;
     const availH = this.vh - padT - padB;
     const s = clamp(Math.min(availW / bw, availH / bh), 0.1, 1.2);
     const free = Math.max(0, availH - bh * s);
     const gy = padT + -b.minY * s + free * (portrait ? 0.62 : 0.75);
-    const x = (minX + b.maxX) / 2;
+    const x = (minX + maxX) / 2;
     if (this.snap) {
       this.cam.x = x;
       this.cam.gy = gy;
@@ -95,7 +110,7 @@ export class Renderer {
       this.snap = false;
       return;
     }
-    const k = 1 - Math.exp(-dt * (this.reduced ? 9 : 3.2));
+    const k = 1 - Math.exp(-dt * (this.reduced ? 9 : close ? 2.2 : 3.2));
     this.cam.x = lerp(this.cam.x, x, k);
     this.cam.gy = lerp(this.cam.gy, gy, k);
     this.cam.s = lerp(this.cam.s, s, k);
@@ -367,7 +382,7 @@ export class Renderer {
   }
 
   private drawSiteSign(ctx: Ctx): void {
-    const x = -250;
+    const x = -196;
     line(ctx, x - 62, 0, x - 62, -150, '#5c3f1d', 9);
     line(ctx, x + 62, 0, x + 62, -150, '#5c3f1d', 9);
     box(ctx, x - 92, -196, 184, 96, 5, '#10151b', INK, 3);

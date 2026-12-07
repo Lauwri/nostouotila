@@ -8,6 +8,13 @@ export interface Records {
 export interface Settings {
   muted: boolean;
 }
+export interface SubmitResult {
+  newBestScore: boolean;
+  newBestStreak: boolean;
+  newBestMachine: boolean;
+  previousBest: number;
+}
+
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -83,9 +90,7 @@ export class Store {
   }
 
   /** Tallentaa kierroksen tuloksen. Palauttaa tiedon siitä, mitkä ennätykset paranivat. */
-  submit(result: { score: number; bestStreak: number; machineIndex: number }): {
-    newBestScore: boolean; newBestStreak: boolean; newBestMachine: boolean; previousBest: number;
-  } {
+  submit(result: { score: number; bestStreak: number; machineIndex: number }): SubmitResult {
     const r = this.mem.records;
     const previousBest = r.bestScore;
     const out = {
