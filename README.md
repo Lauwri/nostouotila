@@ -55,7 +55,7 @@ node scripts/serve-dist.mjs   # http://127.0.0.1:4173/peli/
   reach, speed and inertia, and the cargo swings on its slings.
 - **Three screens.** Start (title, best score, `PELAA`), gameplay (score, time, lift number, three mistake
   indicators, machine name, pause, sound, dialogue) and results (score, lifts, highest machine, evaluation,
-  `Call a Pro? +358449888937`, `Play again`).
+  `Call a Pro? nostouotila.fi` (links to https://www.nostouotila.fi/), `Play again`).
 - **Round.** Starts with 1 minute. Each successful lift adds time, and each failure takes time away: a
   small bump costs 2 s, a spectacular crash (a heavy load flung far or smashed into a wall at speed) up to 15 s. A round ends when time runs out, after three
   serious mistakes (cargo destroyed or lost), or at the 15-minute cap. Cargo that lands outside the zone can be

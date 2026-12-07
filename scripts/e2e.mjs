@@ -308,7 +308,7 @@ for (const vp of VIEWPORTS) {
       hudHidden: getComputedStyle(q('#hud')).opacity === '0',
     };
   });
-  check(vp.name, 'tulosruutu: "Call a Pro? +358449888937" avaa puhelun', res.call === 'Call a Pro? +358449888937' && res.callHref === 'tel:+358449888937', `${res.call} → ${res.callHref}`);
+  check(vp.name, 'tulosruutu: "Call a Pro?" vie sivulle nostouotila.fi', res.call === 'Call a Pro? nostouotila.fi' && res.callHref === 'https://www.nostouotila.fi/', `${res.call} → ${res.callHref}`);
   check(vp.name, 'tulosruutu: "Play again" ja tasan kaksi pääpainiketta', res.again === 'Play again' && res.primaries === 2);
   check(vp.name, 'tulosruutu: linkki nostouotila.fi', res.link === 'https://www.nostouotila.fi/' && res.linkText === 'nostouotila.fi');
   check(vp.name, 'tulosruutu: alateksti', res.foot === 'Oikeissa nostoissa kannattaa luottaa ammattilaiseen.');
@@ -360,7 +360,7 @@ for (const vp of VIEWPORTS) {
       reason: document.getElementById('resReason').innerText.trim(),
       call: document.getElementById('callBtn').innerText.trim(),
     }));
-    check(vp.name, 'tulosruutu kertoo koneen hajonneen', /kone hajosi/i.test(wr.banner || '') && /kone hajosi/i.test(wr.reason) && wr.call === 'Call a Pro? +358449888937', JSON.stringify(wr));
+    check(vp.name, 'tulosruutu kertoo koneen hajonneen', /kone hajosi/i.test(wr.banner || '') && /kone hajosi/i.test(wr.reason) && wr.call === 'Call a Pro? nostouotila.fi', JSON.stringify(wr));
   }
 
   // --- Mykistys säilyy
