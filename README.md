@@ -133,6 +133,12 @@ __game.autoplay(true)  // let the autopilot play
 __game.sim             // simulation state
 ```
 
+## Online version
+
+`.github/workflows/pages.yml` builds the game on every push to `main` or the development branch and publishes
+`dist/` to the `gh-pages` branch. GitHub Pages serves it at https://lauwri.github.io/nostouotila/ once
+Settings → Pages is set to deploy from the `gh-pages` branch, root folder.
+
 ## Tuning
 
 - Machine reach, capacity and speed: `src/game/machines.ts`

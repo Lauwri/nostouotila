@@ -61,6 +61,7 @@ export class UI {
 
   private shown = { score: -1, scoreTarget: 0, time: '', lift: -1, machine: -1, pips: -1, mistakes: -1, mult: -1, low: false };
   private bubbleT = 0;
+  private bubbleShown = 0;
   private bubblePriority = 0;
   private gainT = 0;
   private lossT = 0;
@@ -120,6 +121,9 @@ export class UI {
   say(line: Spoken): void {
     // Tärkeämpi repliikki saa keskeyttää, vähäpätöisempi odottaa vuoroaan.
     if (this.bubbleT > 0.9 && line.priority < this.bubblePriority) return;
+    // Annetaan repliikin näkyä rauhassa luettavaksi ennen kuin samanarvoinen korvaa sen.
+    if (this.bubbleT > 0 && this.bubbleShown < 2.5 && line.priority <= this.bubblePriority) return;
+    this.bubbleShown = 0;
     this.bubbleWho.textContent = SPEAKER_NAMES[line.who];
     this.bubbleText.textContent = line.text;
     this.bubble.hidden = false;
@@ -127,7 +131,7 @@ export class UI {
     this.bubble.style.animation = 'none';
     void this.bubble.offsetWidth;
     this.bubble.style.animation = '';
-    this.bubbleT = Math.min(5.5, 2.2 + line.text.length * 0.045);
+    this.bubbleT = Math.min(10, 4.5 + line.text.length * 0.09);
     this.bubblePriority = line.priority;
   }
 
@@ -208,6 +212,7 @@ export class UI {
     }
     if (this.bubbleT > 0) {
       this.bubbleT -= dt;
+      this.bubbleShown += dt;
       if (this.bubbleT <= 0.25) this.bubble.classList.add('out');
       if (this.bubbleT <= 0) {
         this.bubble.hidden = true;
