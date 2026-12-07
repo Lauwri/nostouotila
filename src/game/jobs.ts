@@ -1,7 +1,7 @@
 import { CARGO, SWEATER, cargoById, type CargoDef } from './cargo';
 import type { HumorEvent } from './dialogue';
 import {
-  MACHINES, allowedLoad, canReachTip, frontX, maxReachForMass, tipRangeX, tipTopY,
+  LIFTS_PER_MACHINE, MACHINES, allowedLoad, canReachTip, frontX, maxReachForMass, tipRangeX, tipTopY,
   type MachineDef,
 } from './machines';
 import { Rng, clamp } from './rng';
@@ -191,8 +191,42 @@ function addFarProp(g: Ctx, job: Job, edge: number, p: number): void {
   job.statics.push(mkDecor(g, kind, x));
 }
 
-const pObstacle = (g: Ctx): number => (g.liftIndex === 0 ? 0 : [0.35, 0.5, 0.55, 0.6, 0.8, 0.7][g.mi]);
-const pProp = (g: Ctx): number => (g.liftIndex === 0 ? 0 : [0.45, 0.6, 0.55, 0.55, 0.7, 0.7][g.mi]);
+const pObstacle = (g: Ctx): number => (g.liftIndex === 0 ? 0 : [0.7, 0.8, 0.85, 0.9, 0.95, 0.95][g.mi]);
+const pProp = (g: Ctx): number => (g.liftIndex === 0 ? 0 : [0.7, 0.8, 0.8, 0.8, 0.9, 0.9][g.mi]);
+
+/**
+ * Lisäesteet: pihalle ripotellaan tavaraa, laatikoita ja tynnyreitä noston reitille ja sen
+ * ympärille. Jokainen lisäys pidetään vain, jos nosto on edelleen suoritettavissa.
+ */
+function addExtraObstacles(g: Ctx, job: Job, m: MachineDef): void {
+  if (g.liftIndex === 0 || job.template === 'bonus') return;
+  const want = Math.min(4, 1 + Math.floor(g.mi / 2) + (g.rng.chance(0.5) ? 1 : 0));
+  const kinds = [...OBSTACLES[g.mi], ...PROPS[g.mi].filter((k) => k !== 'greenhouse')];
+  const busy: [number, number][] = job.statics.map((s) => [s.x - s.w / 2, s.x + s.w / 2]);
+  const cw = job.cargo.w;
+  busy.push([job.pickup.x - cw / 2 - 26, job.pickup.x + cw / 2 + 26]);
+  const zx = job.move?.type === 'customer' ? job.move.xs : [job.zone.x];
+  for (const x of zx) busy.push([x - job.zone.w / 2 - 22, x + job.zone.w / 2 + 22]);
+  for (const b of job.bases) busy.push([b.x - cw / 2 - 20, b.x + cw / 2 + 20]);
+  if (job.move?.type === 'van') busy.push([job.move.toX - 130, job.move.toX + 130]);
+  const lo = frontX(m) + 60;
+  const hi = WORLD_RIGHT - 50;
+  let placed = 0;
+  for (let i = 0; i < want * 6 && placed < want; i++) {
+    const kind = g.rng.pick(kinds);
+    const [w] = DIMS[kind] ?? [70, 60];
+    const x = g.rng.range(lo + w / 2, hi - w / 2);
+    if (busy.some(([a, b]) => x + w / 2 + 16 > a && x - w / 2 - 16 < b)) continue;
+    const spec = mkDecor(g, kind, x);
+    job.statics.push(spec);
+    if (validateJob(job, m).length > 0) {
+      job.statics.pop();
+      continue;
+    }
+    busy.push([x - w / 2, x + w / 2]);
+    placed++;
+  }
+}
 
 function tplGround(g: Ctx, opts: { van?: boolean; customer?: boolean } = {}): Job | null {
   const { cargo, zoneW } = g;
@@ -495,7 +529,7 @@ const TEMPLATE_WEIGHTS: (readonly [Template, number])[][] = [
 
 function pickCargo(inp: GenInput): CargoDef {
   const { machineIndex: mi, liftIndex, rng } = inp;
-  const first = liftIndex === mi * 3;
+  const first = liftIndex === mi * LIFTS_PER_MACHINE;
   if (liftIndex === 0) return cargoById('eurolava');
   if (first && mi === 1) return cargoById('sauna');
   if (first && mi === 2) return cargoById('ivkone');
@@ -545,8 +579,8 @@ function finish(g: Ctx, job: Job): Job {
     if (g.cargo.quip && g.rng.chance(0.75)) job.intro = g.cargo.quip as HumorEvent;
     else if (g.cargo.tier === 6) job.intro = 'absurd';
   }
-  // "Perjantai 14:55": Roton kolmas nosto on "ihan oikeesti viimeinen".
-  if (g.mi === 2 && g.liftIndex === 8) {
+  // "Perjantai 14:55": Roton viimeinen nosto on "ihan oikeesti viimeinen".
+  if (g.mi === 2 && g.liftIndex === 3 * LIFTS_PER_MACHINE - 1) {
     job.lastLiftGag = true;
     job.intro = 'lastLift';
   }
@@ -640,7 +674,7 @@ export function generateJob(inp: GenInput): Job {
   const mi = clamp(inp.machineIndex, 0, MACHINES.length - 1);
   const m = MACHINES[mi];
   const { rng, liftIndex } = inp;
-  const first = liftIndex === mi * 3;
+  const first = liftIndex === mi * LIFTS_PER_MACHINE;
   for (let attempt = 0; attempt < 60; attempt++) {
     const cargo = inp.forceCargo ? cargoById(inp.forceCargo)
       : attempt < 40 ? pickCargo(inp) : rng.pick(CARGO.filter((d) => d.tier === mi + 1));
@@ -657,6 +691,7 @@ export function generateJob(inp: GenInput): Job {
     else if (first && mi === 5 && attempt < 20) job = g.rng.chance(0.5) ? tplPedestal(g) : tplRoof(g);
     else job = tryTemplate(rng.weighted(TEMPLATE_WEIGHTS[mi]), g);
     if (!job) continue;
+    if (validateJob(job, m).length === 0) addExtraObstacles(g, job, m);
     finish(g, job);
     if (validateJob(job, m).length === 0) return job;
   }

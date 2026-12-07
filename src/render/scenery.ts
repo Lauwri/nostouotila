@@ -420,33 +420,54 @@ function wall(ctx: Ctx, l: number, top: number, w: number, h: number, env: numbe
  */
 function foreman(ctx: Ctx, x: number, top: number, w: number, h: number, t: number, worn: boolean, wornT: number): void {
   const shiver = worn ? 0 : Math.sin(t * 46) * 1.6;
-  const giggle = worn ? Math.sin(wornT * 14) * 3 * Math.max(0, 1 - wornT / 3) : 0;
-  ctx.save();
-  ctx.translate(x + shiver, 0);
   const headR = 19;
   const headY = top + headR + 2;
   const shY = top + 46;
   const hipY = -h * 0.42;
+  const bodyH = hipY - shY + 6;
+  // Villapaidassa: ensin riemu kädet ilmassa, sitten tyytyväinen keinunta ja kikatus.
+  const cheer = worn ? 1 - smoothstep(1.5, 2.3, wornT) : 0;
+  const giggleBurst = worn ? Math.max(0, 1 - wornT / 2.4) + Math.max(0, Math.sin(wornT * 1.9)) ** 8 * 0.6 : 0;
+  const bounce = worn ? Math.abs(Math.sin(wornT * 13)) * 3 * giggleBurst : 0;
+  const sway = worn ? Math.sin(wornT * 2.1) * 0.045 * (1 - cheer * 0.6) : 0;
+  ctx.save();
+  ctx.translate(x + shiver, 0);
   // Jalat ja kengät
   box(ctx, -w * 0.3, hipY - 4, w * 0.25, -hipY + 2, 5, '#27364a', INK, 2);
   box(ctx, w * 0.05, hipY - 4, w * 0.25, -hipY + 2, 5, '#27364a', INK, 2);
   box(ctx, -w * 0.36, -10, w * 0.33, 10, 4, '#1c2026', INK, 1.6);
   box(ctx, w * 0.03, -10, w * 0.33, 10, 4, '#1c2026', INK, 1.6);
-  // Vartalo: huomioliivi tai villapaita
-  const bodyH = hipY - shY + 6;
+  // Ylävartalo keinuu lantion ympäri; paita, kädet ja pää liikkuvat yhdessä.
+  ctx.save();
+  ctx.translate(0, hipY);
+  ctx.rotate(sway);
+  ctx.translate(0, -hipY - bounce);
   if (worn) {
+    const sw = w * 1.36;
+    const shX = sw * 0.27;
+    const arm = (s: number, hx: number, hy: number) => {
+      line(ctx, s * shX, shY + 10, hx, hy, INK, 15);
+      line(ctx, s * shX, shY + 10, hx, hy, '#1c3566', 11);
+      const dx = hx - s * shX;
+      const dy = hy - (shY + 10);
+      const d = Math.hypot(dx, dy) || 1;
+      // Valkoinen hihansuu ranteessa
+      line(ctx, hx - (dx / d) * 7 - (dy / d) * 5, hy - (dy / d) * 7 + (dx / d) * 5, hx - (dx / d) * 7 + (dy / d) * 5, hy - (dy / d) * 7 - (dx / d) * 5, '#e9edf0', 4);
+      circle(ctx, hx, hy, 6, '#f0bf95', INK, 1.6);
+    };
+    // Kädet: ilmassa heiluen (riemu) tai halaamassa paitaa (kikatus)
+    const hands = [-1, 1].map((s) => {
+      const upX = s * (w * 0.62) + Math.sin(wornT * 11 + s) * 4;
+      const upY = top - 4 + Math.cos(wornT * 11 + s) * 4;
+      const hugX = -s * w * 0.2 + Math.sin(wornT * 13) * giggleBurst * 1.5;
+      const hugY = shY + bodyH * (s < 0 ? 0.42 : 0.5);
+      return { s, x: hugX + (upX - hugX) * cheer, y: hugY + (upY - hugY) * cheer };
+    });
     ctx.save();
-    ctx.translate(0, shY + bodyH / 2 - 4 + giggle * 0.3);
-    drawSweater(ctx, w * 1.36, bodyH + 12, true);
+    ctx.translate(0, shY + bodyH / 2 - 4);
+    drawSweater(ctx, sw, bodyH + 12, true, false);
     ctx.restore();
-    // Kädet ilmassa
-    for (const s of [-1, 1]) {
-      const hx = s * (w * 0.75) + Math.sin(wornT * 12 + s) * 3;
-      const hy = top - 6 + Math.cos(wornT * 12 + s) * 3;
-      line(ctx, s * w * 0.42, shY + 12, hx, hy, INK, 13);
-      line(ctx, s * w * 0.42, shY + 12, hx, hy, '#1f3b73', 9);
-      circle(ctx, hx, hy, 6, '#e8b98f', INK, 1.6);
-    }
+    for (const hnd of hands) arm(hnd.s, hnd.x, hnd.y);
   } else {
     box(ctx, -w * 0.42, shY, w * 0.84, bodyH, 10, '#ff7a1a', INK, 2);
     ctx.fillStyle = '#e9edf0';
@@ -461,10 +482,26 @@ function foreman(ctx: Ctx, x: number, top: number, w: number, h: number, t: numb
     circle(ctx, w * 0.24, shY + bodyH * 0.4, 5.5, '#c9d7e8', INK, 1.4);
     circle(ctx, -w * 0.24, shY + bodyH * 0.38, 5.5, '#c9d7e8', INK, 1.4);
   }
-  // Kaula ja pää
-  box(ctx, -6, headY + headR - 6, 12, 14, 3, worn ? '#e8b98f' : '#c9d7e8', INK, 1.4);
-  circle(ctx, 0, headY + giggle * 0.2, headR, worn ? '#f0bf95' : '#c9d7e8', INK, 2);
-  const hy = headY + giggle * 0.2;
+  // Pää kallistuu kikattaessa
+  const tilt = worn ? Math.sin(wornT * 2.6 + 0.8) * 0.08 + Math.sin(wornT * 15) * 0.05 * giggleBurst : 0;
+  ctx.save();
+  ctx.translate(0, headY + headR - 2);
+  ctx.rotate(tilt);
+  ctx.translate(0, -(headY + headR - 2));
+  // Kaula: villapaidan pääntien alla
+  box(ctx, -6, headY + headR - 6, 12, 10, 3, worn ? '#f0bf95' : '#c9d7e8', INK, 1.4);
+  if (worn) {
+    // Villapaidan kaulus kaulan ympärillä
+    ctx.beginPath();
+    ctx.ellipse(0, shY, 10, 3.5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#e9edf0';
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+  const hy = headY;
+  circle(ctx, 0, hy, headR, worn ? '#f0bf95' : '#c9d7e8', INK, 2);
   if (worn) {
     // Nauravat silmät ja suu, punaiset posket
     for (const s of [-1, 1]) {
@@ -475,11 +512,14 @@ function foreman(ctx: Ctx, x: number, top: number, w: number, h: number, t: numb
       ctx.stroke();
       circle(ctx, s * 11, hy + 5, 3.5, 'rgba(255,90,79,0.45)', null);
     }
+    const open = 4 + 4 * Math.min(1, giggleBurst + 0.15) * (0.6 + 0.4 * Math.abs(Math.sin(wornT * 13)));
     ctx.beginPath();
-    ctx.arc(0, hy + 4, 8, 0.1, Math.PI - 0.1);
+    ctx.ellipse(0, hy + 6, 7, open / 2 + 1, 0, 0, Math.PI);
     ctx.closePath();
     ctx.fillStyle = '#7a1f1f';
     ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.8;
     ctx.stroke();
   } else {
     // Hampaat kalisevat, huurua suusta
@@ -502,6 +542,13 @@ function foreman(ctx: Ctx, x: number, top: number, w: number, h: number, t: numb
   ctx.stroke();
   box(ctx, -headR - 7, hy - 6, (headR + 7) * 2, 5, 2, '#ffffff', INK, 1.6);
   ctx.restore();
+  ctx.restore();
+  ctx.restore();
+}
+
+function smoothstep(a: number, b: number, v: number): number {
+  const k = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return k * k * (3 - 2 * k);
 }
 
 export interface StaticExtra {

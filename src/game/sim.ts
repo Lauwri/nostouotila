@@ -29,7 +29,7 @@ export const BONUS_TIME = 30;
 export const BONUS_POINTS = 500;
 export const BONUS_SECONDS = 10;
 export const BONUS_AFTER_LIFTS = 6;
-const BONUS_HOLD = 2.6;
+const BONUS_HOLD = 4.4;
 export const TRANSITION_TIME = 1.9;
 const TRANSITION_SWAP = 0.85;
 

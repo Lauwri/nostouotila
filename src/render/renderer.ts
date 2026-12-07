@@ -362,7 +362,7 @@ export class Renderer {
     if (job && (c || sim.phase === 'success')) {
       const tol = (sim.zone.w - job.cargo.w) / 2 + 6;
       const aligned = !!c && c.attached && Math.abs(c.body.position.x - sim.zone.x) <= tol;
-      drawZone(ctx, sim.zone, job.cargo, t, { aligned, active: !!c && c.attached, done: sim.phase === 'success' });
+      if (!(job.bonus && sim.sweaterWorn)) drawZone(ctx, sim.zone, job.cargo, t, { aligned, active: !!c && c.attached, done: sim.phase === 'success' });
     }
 
     // Pinon pohjat

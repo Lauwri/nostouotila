@@ -38,12 +38,12 @@ function skids(ctx: Ctx, w: number, h: number, n = 2, sh = 8): number {
  * Villapaidan kuvio: tummansininen neule, punavalkoinen kirjoneuleraita.
  * Käytetään sekä kuormana että työnjohtajan päällä.
  */
-export function drawSweater(ctx: Ctx, w: number, h: number, worn = false): void {
+export function drawSweater(ctx: Ctx, w: number, h: number, worn = false, sleeves = true): void {
   const navy = '#1f3b73';
   const sh = h * 0.5;
   // Hihat (levällään kuormana, alas laskettuna päällä)
   const sl = worn ? 0 : 1;
-  for (const s of [-1, 1]) {
+  for (const s of sleeves ? [-1, 1] : []) {
     poly(ctx, [
       s * w * 0.26, -sh + 6,
       s * (w * 0.5), -sh + 10 + (1 - sl) * 4,

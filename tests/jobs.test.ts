@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CARGO } from '../src/game/cargo';
 import { FOREMAN_H, generateBonusJob, generateJob, validateJob, WORLD_RIGHT, type Template } from '../src/game/jobs';
-import { MACHINES, frontX, maxReachForMass, tipRangeX } from '../src/game/machines';
+import { LIFTS_PER_MACHINE, MACHINES, frontX, maxReachForMass, tipRangeX } from '../src/game/machines';
 import { Rng } from '../src/game/rng';
 
 describe('proseduraalinen generointi', () => {
@@ -57,13 +57,13 @@ describe('proseduraalinen generointi', () => {
     let roofs = 0;
     let slots = 0;
     for (let seed = 1; seed <= 40; seed++) {
-      const a = generateJob({ machineIndex: 1, liftIndex: 3, rng: new Rng(seed) });
+      const a = generateJob({ machineIndex: 1, liftIndex: LIFTS_PER_MACHINE, rng: new Rng(seed) });
       if (a.cargo.id === 'sauna' && a.template === 'trees' && a.move?.type === 'customer') trees++;
-      const b = generateJob({ machineIndex: 2, liftIndex: 6, rng: new Rng(seed) });
+      const b = generateJob({ machineIndex: 2, liftIndex: 2 * LIFTS_PER_MACHINE, rng: new Rng(seed) });
       if (b.cargo.id === 'ivkone' && b.template === 'roof') roofs++;
-      const c = generateJob({ machineIndex: 3, liftIndex: 9, rng: new Rng(seed) });
+      const c = generateJob({ machineIndex: 3, liftIndex: 3 * LIFTS_PER_MACHINE, rng: new Rng(seed) });
       if (c.template === 'slot') slots++;
-      const d = generateJob({ machineIndex: 2, liftIndex: 8, rng: new Rng(seed) });
+      const d = generateJob({ machineIndex: 2, liftIndex: 3 * LIFTS_PER_MACHINE - 1, rng: new Rng(seed) });
       expect(d.lastLiftGag).toBe(true);
     }
     expect(trees).toBeGreaterThan(34);
