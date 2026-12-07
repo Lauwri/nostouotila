@@ -8,7 +8,7 @@ import { FONT, INK, box, circle, glow, groundShadow, line, poly, text, type Ctx 
 import { ENVS, type EnvFrame } from './env';
 import { Fx, WeatherFx } from './fx';
 import { drawMachine, exhaustPoint, type MachinePose } from './machine';
-import { drawStatic, drawZone, staticDebris } from './scenery';
+import { drawBird, drawStatic, drawWalker, drawZone, staticDebris } from './scenery';
 
 /** Kamera, piirtojärjestys ja tehosteiden kytkentä pelitapahtumiin. */
 /** Puhelimella toteutuva osuus kameran seuraamisesta ja zoomista (70 % vähemmän). */
@@ -210,6 +210,21 @@ export class Renderer {
         if (e.spectacle > 0.55) fx.addShake(6 + e.spectacle * 10);
         break;
       }
+      case 'workerHit':
+        fx.stars(e.x, e.y + 10, 10);
+        fx.dust(e.x, -4, 6, dustCol, 60);
+        fx.text(this.sim.mode === 'playing' ? 'AUTS!' : '', e.x, e.y - 30, '#ff7a1a', 30, 1.2);
+        fx.addShake(5);
+        break;
+      case 'workerDodge':
+        fx.text('!', e.x, e.y - 20, '#ffd21f', 34, 0.8);
+        break;
+      case 'birdHit':
+        fx.sparks(e.x, e.y, 6, '#ffffff');
+        fx.dust(e.x, e.y, 10, '#f2f4f6', 40);
+        fx.text('KRAAK!', e.x, e.y - 30, '#ffffff', 30, 1.2);
+        fx.addShake(7);
+        break;
       case 'misplaced': {
         const c = this.sim.cargo;
         if (c) fx.text(e.near ? 'MELKEIN!' : 'OHI MENI!', c.body.position.x, c.body.bounds.min.y - 24, '#ffd21f', 26);
@@ -356,6 +371,11 @@ export class Renderer {
       if (st.spec.top + st.spec.h >= -1) groundShadow(ctx, st.x, 2, st.spec.w * 1.25, 0.22);
       drawStatic(ctx, st.spec, st.x, sim.envIndex, t, st.dents, { worn: sim.sweaterWorn, wornT: this.t - this.wornAt });
     }
+    // Kohdealueella kuljeskelevat rakennusmiehet
+    for (const w of sim.walkers) {
+      groundShadow(ctx, w.x, 2, 34, 0.2);
+      drawWalker(ctx, w.x, w.state, w.dir, w.fall, w.t, t, w.v);
+    }
 
     // Kohdealue
     const c = sim.cargo;
@@ -421,6 +441,7 @@ export class Renderer {
       }
     }
     this.drawRigging(ctx, simDt);
+    for (const bd of sim.birds) drawBird(ctx, bd.x, bd.y, t + bd.phase, bd.hit, bd.spin, bd.vx < 0 ? -1 : 1);
 
     this.fx.draw(ctx);
 
@@ -445,6 +466,28 @@ export class Renderer {
     vg.addColorStop(1, `rgba(0,0,0,${0.22 + 0.2 * dark})`);
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, vw, vh);
+
+    // Ruudun ulkopuolelta lähestyvä lintu näkyy reunassa varoituksena.
+    for (const bd of sim.birds) {
+      if (bd.hit) continue;
+      const p = this.worldToScreen(bd.x, bd.y);
+      if (p.x <= vw - 4) continue;
+      const near = clamp(1 - (p.x - vw) / 500, 0.25, 1);
+      const ey = clamp(p.y, 70, vh - 40);
+      const pulse = 0.75 + 0.25 * Math.sin(t * 12);
+      ctx.save();
+      ctx.globalAlpha = near * pulse;
+      ctx.translate(vw - 26, ey);
+      ctx.beginPath();
+      ctx.arc(0, 0, 19, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffd21f';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+      drawBird(ctx, -1, 1, t, false, 0, -1, 0.75);
+      ctx.restore();
+    }
 
     this.fx.drawTexts(ctx, (x, y) => {
       const p = this.worldToScreen(x, y);

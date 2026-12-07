@@ -407,6 +407,25 @@ export class AudioEngine {
       case 'mistake':
         this.buzzer();
         break;
+      case 'workerHit':
+        // Kumea tömähdys ja "uuh"
+        this.tone(90, 0.25, 0.5, 'sine', 0, { to: 45 });
+        this.noise(0.18, 0.3, 'lowpass', 900, 0.7);
+        this.tone(220, 0.35, 0.16, 'triangle', 0.08, { to: 140 });
+        break;
+      case 'workerDodge':
+        this.tone(660, 0.08, 0.08, 'square', 0, { to: 880 });
+        break;
+      case 'birdSpawn':
+        // Kaukainen lokin kirkaisu varoitukseksi
+        this.tone(1250, 0.16, 0.06, 'sawtooth', 0, { to: 900 });
+        this.tone(1180, 0.2, 0.05, 'sawtooth', 0.2, { to: 820 });
+        break;
+      case 'birdHit':
+        this.tone(1400, 0.12, 0.12, 'sawtooth', 0, { to: 700 });
+        this.tone(120, 0.3, 0.45, 'sine', 0.02, { to: 60 });
+        this.noise(0.25, 0.32, 'bandpass', 1800, 0.9, 0.02, 400);
+        break;
       case 'timePenalty':
         // Nopea laskeva kellonsoitto: sekunnit valuvat pois.
         for (let i = 0; i < Math.min(5, 1 + Math.round(e.spectacle * 4)); i++) this.tone(880 - i * 90, 0.07, 0.1, 'square', 0.18 + i * 0.07);

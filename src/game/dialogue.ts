@@ -22,7 +22,7 @@ export type HumorEvent =
   | 'clutter' | 'absurd' | 'lehma' | 'kuusi' | 'ankka' | 'vene' | 'sauna' | 'vessa'
   | 'kuppi' | 'tonttu' | 'hirvi' | 'kioski' | 'iv' | 'recover' | 'lost' | 'lastChance'
   | 'swing' | 'gameOver' | 'timeUp' | 'craneStrain' | 'craneLow' | 'craneBreak' | 'scrape'
-  | 'bonusStart' | 'tickle' | 'bonusMiss';
+  | 'bonusStart' | 'tickle' | 'bonusMiss' | 'workerHit' | 'workerDodge' | 'birdHit';
 
 export interface Line {
   who: Speaker;
@@ -297,6 +297,24 @@ export const LINES: Record<HumorEvent, readonly Line[]> = {
     L('tj', 'Ai ai ai, kutittaa! Kiitos.'),
     L('tj', 'Kutittaa! Kuka tämän neuloi?'),
   ],
+  workerHit: [
+    L('raksa', 'Au! Kypärä on tätä varten, mutta silti!'),
+    L('raksa', 'Hei! Mä seisoin tässä!'),
+    L('tj', 'Työmaalla katsotaan minne ajetaan!'),
+    L('raksa', 'Mun kahvit! Kuka ajaa?!'),
+    L('tj', 'Ihmiset ei oo keiloja!'),
+  ],
+  workerDodge: [
+    L('raksa', 'Hups, väistän!'),
+    L('raksa', 'Varo vähän!'),
+    L('raksa', 'Mä meen tästä ohi.'),
+  ],
+  birdHit: [
+    L('tj', 'Lintu puomiin! Tarkista kone!'),
+    L('raksa', 'Se lokki ei väistänyt.'),
+    L('tj', 'Linnut ei lue työmaakylttejä.'),
+    L('raksa', 'Kraak! Ja kone kolahti.'),
+  ],
   bonusMiss: [
     L('tj', 'No ei sitten. Hytisen hiljaa ja jatketaan.'),
     L('tj', 'Jäädyn tähän. Takaisin töihin.'),
@@ -321,7 +339,7 @@ const COOLDOWN: Partial<Record<HumorEvent, number>> = {
 
 /** Tärkeät repliikit ohittavat yleisen hiljaisen hetken. */
 const PRIORITY: Partial<Record<HumorEvent, number>> = {
-  break: 3, breakGlass: 3, gameOver: 5, timeUp: 5, craneBreak: 6, tickle: 6, bonusStart: 4, bonusMiss: 4, craneLow: 4, craneStrain: 3, record: 4, newMachine: 3, machine2: 3,
+  workerHit: 3, birdHit: 3, workerDodge: 1, break: 3, breakGlass: 3, gameOver: 5, timeUp: 5, craneBreak: 6, tickle: 6, bonusStart: 4, bonusMiss: 4, craneLow: 4, craneStrain: 3, record: 4, newMachine: 3, machine2: 3,
   machine3: 3, machine4: 3, machine5: 3, machine6: 3, pinkPraise: 4, oneMore: 4, lastLift: 3,
   van: 3, customerMove: 3, vanHit: 3, coffeeHit: 3, lost: 3, lastChance: 4, perfect: 2,
   firstSuccess: 3, propDamage: 2, combo5: 3,

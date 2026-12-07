@@ -712,3 +712,79 @@ export function drawWorker(ctx: Ctx, x: number, y: number, s: number, pose: Work
   line(ctx, -9, -59, 10, -59, INK, 2);
   ctx.restore();
 }
+
+/** Kohdealueella kuljeskeleva rakennusmies: kävelee, seisoo, väistää tai makaa kolhaistuna. */
+export function drawWalker(
+  ctx: Ctx, x: number, state: 'walk' | 'pause' | 'dodge' | 'down', dir: number, fall: number, left: number, t: number, v: number,
+): void {
+  const s = 1.15;
+  if (state === 'down') {
+    // Kaatunut selälleen, kypärä päässä ja tähtiä pään ympärillä. Nousee pian ylös.
+    const up = clamp01((0.5 - left) / 0.5);
+    ctx.save();
+    ctx.translate(x, 0);
+    ctx.rotate(fall * (Math.PI / 2) * (1 - up));
+    ctx.scale(dir < 0 ? -1 : 1, 1);
+    drawWorker(ctx, 0, 0, s, 'stand', t, v);
+    ctx.restore();
+    if (up < 0.5) {
+      const hx = x + fall * 60 * s;
+      for (let i = 0; i < 3; i++) {
+        const a = t * 5 + (i * Math.PI * 2) / 3;
+        circle(ctx, hx + Math.cos(a) * 14, -14 + Math.sin(a) * 5, 3.4, '#ffe14a', INK, 1);
+      }
+    }
+    return;
+  }
+  ctx.save();
+  ctx.translate(x, 0);
+  ctx.scale(dir < 0 ? -1 : 1, 1);
+  drawWorker(ctx, 0, 0, s, state === 'dodge' ? 'cheer' : state === 'walk' ? 'walk' : 'point', state === 'dodge' ? t * 1.6 : t, v);
+  ctx.restore();
+}
+
+/** Lintu (lokki). Osuman jälkeen pyörii ja putoaa. */
+export function drawBird(ctx: Ctx, x: number, y: number, t: number, hit: boolean, spin: number, dir: number, s = 1): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s * (dir < 0 ? 1 : -1), s);
+  if (hit) ctx.rotate(spin);
+  const flap = hit ? 0.2 : Math.sin(t * 14);
+  // Siivet
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-2, -2);
+  ctx.quadraticCurveTo(6, -10 - flap * 10, 18, -4 - flap * 14);
+  ctx.moveTo(-2, -2);
+  ctx.quadraticCurveTo(-8, -12 - flap * 10, -18, -6 - flap * 14);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.strokeStyle = '#e9edf0';
+  ctx.lineWidth = 3.4;
+  ctx.stroke();
+  // Vartalo, pää ja nokka
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 13, 6.5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  circle(ctx, -12, -3, 5, '#ffffff', INK, 1.6);
+  poly(ctx, [-16, -3, -23, -1, -16, 0]);
+  ctx.fillStyle = '#ffb020';
+  ctx.fill();
+  if (hit) {
+    line(ctx, -14, -5, -10, -1, INK, 1.4);
+    line(ctx, -14, -1, -10, -5, INK, 1.4);
+  } else {
+    circle(ctx, -13, -4, 1.3, INK, null);
+  }
+  ctx.restore();
+}
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}

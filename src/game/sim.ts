@@ -5,8 +5,9 @@ import {
   WORLD_LEFT, WORLD_RIGHT, generateBonusJob, generateJob, type Job, type StaticSpec, type Weather,
 } from './jobs';
 import {
-  MACHINES, allowedLoad, canReachTip, clampTip, frontX, pivotY, type MachineDef, type Vec,
+  LIFTS_PER_MACHINE, MACHINES, allowedLoad, canReachTip, clampTip, frontX, pivotY, type MachineDef, type Vec,
 } from './machines';
+import { BIRD_RADIUS, WALKER_H, WALKER_HALF_W, birdDamage, birdInterval, distToSegment, freeStretches, walkerCount, type Bird, type Walker } from './hazards';
 import { MAX_PENALTY, MIN_PENALTY, Round, type LiftResult, type RoundSummary } from './round';
 import { Rng, clamp, lerp, smooth } from './rng';
 
@@ -60,6 +61,10 @@ export type SimEvent =
   | { type: 'craneStrain' }
   | { type: 'craneDamage'; hp: number }
   | { type: 'craneBreak'; x: number; y: number }
+  | { type: 'workerHit'; x: number; y: number; spectacle: number }
+  | { type: 'workerDodge'; x: number; y: number }
+  | { type: 'birdSpawn'; x: number; y: number }
+  | { type: 'birdHit'; x: number; y: number; damage: number }
   | { type: 'bonusStart'; x: number; y: number; time: number }
   | { type: 'bonusEnd'; success: boolean; x: number; y: number; points: number; timeAdded: number }
   | { type: 'record' };
@@ -192,11 +197,20 @@ export class Sim {
   /** Työnjohtajalla on villapaita päällä (bonus onnistui). */
   sweaterWorn = false;
   private bonusPending = false;
+  /** Kohdealueella kuljeskelevat rakennusmiehet. */
+  walkers: Walker[] = [];
+  /** Puomia uhkaavat linnut. */
+  birds: Bird[] = [];
+  private birdT = 4;
+  private hazId = 1;
+  private hazRng: Rng;
   private bonusDone = false;
   private cargoQueue: string[];
 
   constructor(opts: SimOptions = {}) {
     this.rng = new Rng(opts.seed);
+    // Vaaroilla on oma satunnaislukuvirta, jotta tehtävien arvonta pysyy ennallaan.
+    this.hazRng = new Rng(opts.seed === undefined ? undefined : opts.seed * 7919 + 13);
     this.cargoQueue = opts.cargoQueue ? [...opts.cargoQueue] : [];
     this.humor = new Humor(opts.rand ?? (() => this.rng.next()));
     this.engine = Engine.create({ enableSleeping: false });
@@ -411,6 +425,8 @@ export class Sim {
     this.latched = false;
     this.machineOffsetX = 0;
     this.transitionT = 0;
+    this.birds = [];
+    this.birdT = 4;
     this.lighting = 0;
     this.jobCount = 0;
     this.recentCargo = [];
@@ -448,6 +464,7 @@ export class Sim {
     for (const b of this.bases) Composite.remove(w, b);
     this.statics = [];
     this.bases = [];
+    this.walkers = [];
     this.job = null;
     this.loadFrac = 0;
     this.setOverload(false);
@@ -469,7 +486,7 @@ export class Sim {
     this.clearJob();
     const attract = this.mode === 'attract';
     // Demossa kierrätetään koneen tyypillisiä tehtäviä ilman käsikirjoitettua ensimmäistä nostoa.
-    const liftIndex = attract ? this.machineIndex * 3 + 1 + (this.jobCount % 2) : this.round.lifts;
+    const liftIndex = attract ? this.machineIndex * LIFTS_PER_MACHINE + 1 + (this.jobCount % 2) : this.round.lifts;
     this.sweaterWorn = false;
     const bonus = this.bonusPending && this.mode === 'playing';
     if (bonus) {
@@ -529,6 +546,7 @@ export class Sim {
     this.idleT = 0;
     this.pointer.down = false;
     this.latched = false;
+    this.spawnWalkers(liftIndex);
     this.emit({ type: 'jobStart', job });
     if (job.bonus) this.emit({ type: 'bonusStart', x: job.zone.x, y: job.zone.y, time: BONUS_TIME });
 
@@ -579,6 +597,8 @@ export class Sim {
     Engine.update(this.engine, h * 1000);
     this.processCollisions();
     this.updateStrain(h);
+    this.updateWalkers(h);
+    this.updateBirds(h);
     this.updatePhase(h);
   }
 
@@ -1030,6 +1050,169 @@ export class Sim {
         }
       }
     }
+  }
+
+  // ---------------------------------------------------------------- vaarat
+
+  /** Arpoo nostolle kohdealueella kuljeskelevat rakennusmiehet. */
+  private spawnWalkers(liftIndex: number): void {
+    this.walkers = [];
+    const job = this.job;
+    if (!job || job.bonus) return;
+    const n = walkerCount(this.machineIndex, liftIndex, this.hazRng);
+    if (n <= 0) return;
+    const m = this.machine;
+    const cw = job.cargo.w;
+    const blocks: [number, number][] = this.statics.map((s) => [s.spec.x - s.spec.w / 2 - 16, s.spec.x + s.spec.w / 2 + 16]);
+    if (job.pickup.y > -1) blocks.push([job.pickup.x - cw / 2 - 14, job.pickup.x + cw / 2 + 14]);
+    for (const b of job.bases) blocks.push([b.x - cw / 2 - 14, b.x + cw / 2 + 14]);
+    const all = freeStretches(frontX(m) + 50, WORLD_RIGHT - 30, blocks);
+    const zx = this.zone.x;
+    let lo: number;
+    let hi: number;
+    if (job.zone.y > -1) {
+      // Maassa oleva kohde: kuljeskellaan sen päällä ja ympärillä.
+      const s = all.find(([a, b]) => zx >= a && zx <= b);
+      if (!s) return;
+      lo = Math.max(s[0], zx - job.zone.w / 2 - 200);
+      hi = Math.min(s[1], zx + job.zone.w / 2 + 200);
+    } else {
+      // Korkealla oleva kohde: kuljeskellaan reitin alla.
+      const a = Math.min(job.pickup.x, zx);
+      const b = Math.max(job.pickup.x, zx);
+      let best: [number, number] | null = null;
+      let bestW = 0;
+      for (const [sa, sb] of all) {
+        const w = Math.min(sb, b) - Math.max(sa, a);
+        if (w > bestW) {
+          best = [Math.max(sa, a - 60), Math.min(sb, b + 60)];
+          bestW = w;
+        }
+      }
+      if (!best) return;
+      [lo, hi] = best;
+    }
+    if (hi - lo < 90) return;
+    for (let i = 0; i < n; i++) {
+      this.walkers.push({
+        id: this.hazId++, x: this.hazRng.range(lo + 15, hi - 15), dir: this.hazRng.chance(0.5) ? 1 : -1,
+        speed: this.hazRng.range(28, 50) + this.machineIndex * 5, lo, hi, state: 'walk',
+        t: this.hazRng.range(1.5, 4.5), v: this.hazRng.int(0, 7), fall: 1,
+      });
+    }
+  }
+
+  private updateWalkers(h: number): void {
+    const c = this.cargo;
+    const playing = this.mode === 'playing';
+    const active = this.phase !== 'success' && this.phase !== 'transition';
+    for (const w of this.walkers) {
+      w.t -= h;
+      switch (w.state) {
+        case 'walk':
+          w.x += w.dir * w.speed * h;
+          if (w.x < w.lo + 12) { w.x = w.lo + 12; w.dir = 1; }
+          if (w.x > w.hi - 12) { w.x = w.hi - 12; w.dir = -1; }
+          if (w.t <= 0) { w.state = 'pause'; w.t = this.hazRng.range(0.7, 2.2); }
+          break;
+        case 'pause':
+          if (w.t <= 0) {
+            w.state = 'walk';
+            if (this.hazRng.chance(0.4)) w.dir = -w.dir;
+            w.t = this.hazRng.range(2, 5);
+          }
+          break;
+        case 'dodge':
+          w.x = clamp(w.x + w.dir * w.speed * 3.4 * h, w.lo + 12, w.hi - 12);
+          if (w.t <= 0) { w.state = 'walk'; w.t = this.hazRng.range(1.5, 3); }
+          break;
+        case 'down':
+          if (w.t <= 0) { w.state = 'walk'; w.t = this.hazRng.range(2, 4); }
+          break;
+      }
+      if (!c || !active || w.state === 'down') continue;
+      const b = c.body.bounds;
+      const overX = b.max.x > w.x - WALKER_HALF_W && b.min.x < w.x + WALKER_HALF_W;
+      if (!overX) continue;
+      const v = Body.getVelocity(c.body);
+      const speed = Math.hypot(v.x, v.y) * 60;
+      const touching = b.max.y > -WALKER_H;
+      if (touching && speed > 110 && c.everAttached) {
+        // Kolahdus: mies kaatuu (kypärä päässä), valittaa ja aikaa menee.
+        w.state = 'down';
+        w.t = 2.8;
+        w.fall = v.x >= 0 ? 1 : -1;
+        if (!playing) continue;
+        const spectacle = clamp(0.35 + (speed - 110) / 700 + c.def.mass / 8000, 0, 1);
+        this.emit({ type: 'workerHit', x: w.x, y: -WALKER_H, spectacle });
+        this.say('workerHit');
+        this.round.streak = 0;
+        this.timePenalty(spectacle, w.x, -WALKER_H - 20);
+      } else if (w.state !== 'dodge' && b.max.y > -WALKER_H - 50) {
+        // Kuorma lähestyy rauhassa: mies huomaa ja väistää.
+        w.state = 'dodge';
+        w.t = 1.1;
+        w.dir = w.x < c.body.position.x ? -1 : 1;
+        if ((w.dir < 0 && w.x < w.lo + 40) || (w.dir > 0 && w.x > w.hi - 40)) w.dir = -w.dir;
+        if (playing) {
+          this.emit({ type: 'workerDodge', x: w.x, y: -WALKER_H });
+          this.say('workerDodge', 0.35);
+        }
+      }
+    }
+  }
+
+  private updateBirds(h: number): void {
+    const m = this.machine;
+    const playing = this.mode === 'playing' && !this.round.over;
+    const calm = this.phase === 'transition' || !!this.job?.bonus || this.paused;
+    const py = pivotY(m);
+    if (playing && !calm && !this.craneBroken) {
+      this.birdT -= h;
+      if (this.birdT <= 0) {
+        const iv = birdInterval(this.machineIndex, this.round.lifts);
+        this.birdT = iv ? this.hazRng.range(iv[0], iv[1]) : 3;
+        if (iv) {
+          const tip = this.boom.tip;
+          // Useimmiten lintu lentää puomin korkeudella, joskus vähän ylempää tai alempaa.
+          const k = this.hazRng.range(0.35, 1);
+          const y = this.hazRng.chance(0.65)
+            ? py + (tip.y - py) * k + this.hazRng.range(-40, 40)
+            : this.hazRng.range(tip.y - 120, py - 30);
+          const bird: Bird = {
+            id: this.hazId++, x: WORLD_RIGHT + 80, y: Math.min(y, py - 20),
+            vx: -(150 + 15 * this.machineIndex + this.hazRng.range(0, 60)), vy: 0,
+            phase: this.hazRng.range(0, 6), hit: false, spin: 0,
+          };
+          this.birds.push(bird);
+          this.emit({ type: 'birdSpawn', x: bird.x, y: bird.y });
+        }
+      }
+    }
+    for (const bd of this.birds) {
+      if (!bd.hit) {
+        bd.x += bd.vx * h;
+        bd.y += Math.sin(this.time * 5 + bd.phase) * 26 * h;
+        if (playing && !this.craneBroken) {
+          const d = distToSegment(bd.x, bd.y, this.machineOffsetX, py, this.boom.tip.x, this.boom.tip.y);
+          if (d < BIRD_RADIUS) {
+            bd.hit = true;
+            bd.vx = 110;
+            bd.vy = -150;
+            const damage = birdDamage(this.machineIndex, this.hazRng);
+            this.emit({ type: 'birdHit', x: bd.x, y: bd.y, damage });
+            this.say('birdHit');
+            this.damageCrane(damage);
+          }
+        }
+      } else {
+        bd.vy += 700 * h;
+        bd.x += bd.vx * h;
+        bd.y += bd.vy * h;
+        bd.spin += 14 * h;
+      }
+    }
+    this.birds = this.birds.filter((bd) => bd.x > WORLD_LEFT - 400 && bd.y < 60);
   }
 
   /**

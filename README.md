@@ -68,6 +68,11 @@ node scripts/serve-dist.mjs   # http://127.0.0.1:4173/peli/
   warning, and when it reaches zero the boom snaps and the round ends with a "Kone hajosi" results screen. Each
   new machine arrives undamaged, and every successful lift repairs a little. Cargo carried into buildings or
   obstacles takes damage at lower speeds than cargo set down, and breaks if hit hard enough.
+- **Site hazards.** From the third lift on, construction workers wander around the drop site (more of them on
+  later machines). Cargo that approaches slowly makes them step aside; cargo swung into them knocks them over
+  (slapstick, helmet on), costs time and resets the combo. From the fifth lift on, gulls fly in from the right,
+  more often on later machines. A yellow badge at the screen edge warns of one coming. A gull that hits the boom
+  damages the crane. Tuning: `src/game/hazards.ts`.
 - **Bonus level.** Once per round, after the sixth successful lift, the foreman is cold. Lift the sweater onto
   him within 30 seconds: he says it tickles and the round gets +500 € and +10 s. The round clock stops during
   the bonus, and missing it costs nothing.
