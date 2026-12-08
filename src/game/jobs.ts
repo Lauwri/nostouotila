@@ -1,4 +1,4 @@
-import { CARGO, SWEATER, cargoById, type CargoDef } from './cargo';
+import { CARGO, SANTA, SWEATER, cargoById, type CargoDef } from './cargo';
 import type { HumorEvent } from './dialogue';
 import {
   LIFTS_PER_MACHINE, MACHINES, allowedLoad, canReachTip, frontX, maxReachForMass, tipRangeX, tipTopY,
@@ -51,6 +51,9 @@ export type JobMove =
   | { type: 'van'; staticId: number; fromX: number; toX: number; zoneFromX: number; zoneFromW: number }
   | { type: 'customer'; xs: number[] };
 
+/** Erikoiskentät: villapaita työnjohtajalle tai joulupukki reessään katolle. */
+export type BonusKind = 'sweater' | 'santa';
+
 export interface Job {
   cargo: CargoDef;
   pickup: { x: number; y: number };
@@ -68,7 +71,7 @@ export interface Job {
   assist: number;
   lastLiftGag: boolean;
   /** Bonuskenttä: villapaita työnjohtajan päälle. */
-  bonus?: boolean;
+  bonus?: BonusKind;
 }
 
 export const ENV_COUNT = 6;
@@ -501,7 +504,7 @@ export function generateBonusJob(machineIndex: number, rng: Rng): Job {
   const rH = rangeAt(g, FOREMAN_H);
   const r0 = rangeAt(g, 0);
   const job = baseJob(g, 'bonus');
-  job.bonus = true;
+  job.bonus = 'sweater';
   job.assist = Math.max(0.8, ASSIST[mi]);
   job.intro = 'bonusStart';
   if (rH && r0) {
@@ -514,6 +517,38 @@ export function generateBonusJob(machineIndex: number, rng: Rng): Job {
     job.zone = { x: frontX(m) + 420, y: -FOREMAN_H, w: g.zoneW, kind: 'pedestal' };
   }
   job.statics.push(mkStatic(g, 'foreman', job.zone.x, -FOREMAN_H, FOREMAN_W, FOREMAN_H));
+  job.difficulty = TEMPLATE_BASE.bonus;
+  return job;
+}
+
+/** Joulupukkikenttä: pukki reessään nostetaan maasta talon katolle. */
+export function generateSantaJob(machineIndex: number, rng: Rng): Job {
+  const mi = clamp(machineIndex, 0, MACHINES.length - 1);
+  const m = MACHINES[mi];
+  const cargo = SANTA;
+  const slack = 56;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const g: Ctx = { m, mi, cargo, rng, slack, zoneW: cargo.w + slack, nextId: 1, liftIndex: 1 };
+    const job = tplRoof(g);
+    if (!job) continue;
+    job.statics = job.statics.filter((s) => s.kind === 'building');
+    job.template = 'bonus';
+    job.bonus = 'santa';
+    job.assist = Math.max(0.8, ASSIST[mi]);
+    job.intro = 'santaStart';
+    job.weather = 'snow';
+    job.wind = 0;
+    job.difficulty = TEMPLATE_BASE.bonus;
+    if (validateJob(job, m).length === 0) return job;
+  }
+  // Varalla: maasta maahan, jos kattoa ei saada mahtumaan.
+  const g: Ctx = { m, mi, cargo, rng, slack, zoneW: cargo.w + slack, nextId: 1, liftIndex: 1 };
+  const job = simpleFallback(g);
+  job.template = 'bonus';
+  job.bonus = 'santa';
+  job.assist = Math.max(0.8, ASSIST[mi]);
+  job.intro = 'santaStart';
+  job.weather = 'snow';
   job.difficulty = TEMPLATE_BASE.bonus;
   return job;
 }

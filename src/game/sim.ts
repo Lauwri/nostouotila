@@ -2,7 +2,7 @@ import Matter from 'matter-js';
 import { breakSpeed, safeSpeed, type CargoDef, type Material } from './cargo';
 import { Humor, type HumorEvent, type Spoken } from './dialogue';
 import {
-  WORLD_LEFT, WORLD_RIGHT, generateBonusJob, generateJob, type Job, type StaticSpec, type Weather,
+  WORLD_LEFT, WORLD_RIGHT, generateBonusJob, generateJob, generateSantaJob, type BonusKind, type Job, type StaticSpec, type Weather,
 } from './jobs';
 import {
   LIFTS_PER_MACHINE, MACHINES, allowedLoad, canReachTip, clampTip, frontX, pivotY, type MachineDef, type Vec,
@@ -30,6 +30,11 @@ export const BONUS_TIME = 30;
 export const BONUS_POINTS = 500;
 export const BONUS_SECONDS = 10;
 export const BONUS_AFTER_LIFTS = 6;
+/** Joulupukkikenttä: pukki reessään katolle kymmenennen noston jälkeen. */
+export const SANTA_AFTER_LIFTS = 10;
+export const SANTA_TIME = 40;
+export const SANTA_POINTS = 1000;
+export const SANTA_SECONDS = 15;
 const BONUS_HOLD = 4.4;
 export const TRANSITION_TIME = 1.9;
 const TRANSITION_SWAP = 0.85;
@@ -65,8 +70,8 @@ export type SimEvent =
   | { type: 'workerDodge'; x: number; y: number }
   | { type: 'birdSpawn'; x: number; y: number }
   | { type: 'birdHit'; x: number; y: number; damage: number }
-  | { type: 'bonusStart'; x: number; y: number; time: number }
-  | { type: 'bonusEnd'; success: boolean; x: number; y: number; points: number; timeAdded: number }
+  | { type: 'bonusStart'; x: number; y: number; time: number; kind: BonusKind }
+  | { type: 'bonusEnd'; success: boolean; x: number; y: number; points: number; timeAdded: number; kind: BonusKind }
   | { type: 'record' };
 
 export interface BoomState {
@@ -196,7 +201,10 @@ export class Sim {
   bonusT = 0;
   /** Työnjohtajalla on villapaita päällä (bonus onnistui). */
   sweaterWorn = false;
-  private bonusPending = false;
+  private bonusPending: BonusKind | null = null;
+  private santaDone = false;
+  /** Joulupukki on katolla ja vilkuttaa. */
+  santaHappy = false;
   /** Kohdealueella kuljeskelevat rakennusmiehet. */
   walkers: Walker[] = [];
   /** Puomia uhkaavat linnut. */
@@ -434,8 +442,10 @@ export class Sim {
     this.timeLowSaid = false;
     this.pinkPraised = false;
     this.oneMorePending = false;
-    this.bonusPending = false;
+    this.bonusPending = null;
     this.bonusDone = false;
+    this.santaDone = false;
+    this.santaHappy = false;
     this.sweaterWorn = false;
     this.seenWeather.clear();
     this.setMachine(0);
@@ -488,13 +498,16 @@ export class Sim {
     // Demossa kierrätetään koneen tyypillisiä tehtäviä ilman käsikirjoitettua ensimmäistä nostoa.
     const liftIndex = attract ? this.machineIndex * LIFTS_PER_MACHINE + 1 + (this.jobCount % 2) : this.round.lifts;
     this.sweaterWorn = false;
-    const bonus = this.bonusPending && this.mode === 'playing';
+    this.santaHappy = false;
+    const bonus = this.mode === 'playing' ? this.bonusPending : null;
     if (bonus) {
-      this.bonusPending = false;
-      this.bonusDone = true;
-      this.bonusT = BONUS_TIME;
+      this.bonusPending = null;
+      if (bonus === 'santa') this.santaDone = true;
+      else this.bonusDone = true;
+      this.bonusT = bonus === 'santa' ? SANTA_TIME : BONUS_TIME;
     }
-    const job = bonus ? generateBonusJob(this.machineIndex, this.rng) : generateJob({
+    const job = bonus === 'santa' ? generateSantaJob(this.machineIndex, this.rng)
+      : bonus ? generateBonusJob(this.machineIndex, this.rng) : generateJob({
       machineIndex: this.machineIndex, liftIndex, rng: this.rng, recent: this.recentCargo,
       forceCargo: this.cargoQueue.shift(),
     });
@@ -548,7 +561,7 @@ export class Sim {
     this.latched = false;
     this.spawnWalkers(liftIndex);
     this.emit({ type: 'jobStart', job });
-    if (job.bonus) this.emit({ type: 'bonusStart', x: job.zone.x, y: job.zone.y, time: BONUS_TIME });
+    if (job.bonus) this.emit({ type: 'bonusStart', x: job.zone.x, y: job.zone.y, time: this.bonusT, kind: job.bonus });
 
     if (!attract) {
       let spoke = false;
@@ -1350,6 +1363,11 @@ export class Sim {
       this.phaseT = 0;
       return;
     }
+    if (this.job?.bonus) {
+      // Erikoiskentällä rikkoutuminen vain päättää kentän, kypärää ei menetetä.
+      this.endBonus(false);
+      return;
+    }
     this.say(c.def.material === 'glass' ? 'breakGlass' : 'break');
     this.slowT = 0.75;
     this.registerMistake('broken');
@@ -1559,7 +1577,10 @@ export class Sim {
     this.craneHp = Math.min(100, this.craneHp + 1);
     this.lastDamageEmit = Math.max(this.lastDamageEmit, Math.ceil(this.craneHp / 10) * 10);
     const result = this.round.success(job.difficulty, quality, perfect);
-    if (!this.bonusDone && this.round.lifts >= BONUS_AFTER_LIFTS) this.bonusPending = true;
+    if (!this.bonusPending) {
+      if (!this.bonusDone && this.round.lifts >= BONUS_AFTER_LIFTS) this.bonusPending = 'sweater';
+      else if (!this.santaDone && this.round.lifts >= SANTA_AFTER_LIFTS) this.bonusPending = 'santa';
+    }
     this.emit({ type: 'success', x: b.position.x, y: b.bounds.min.y, quality, result });
     if (!this.recordSaid && this.previousBest > 0 && this.round.score > this.previousBest) {
       this.recordSaid = true;
@@ -1587,13 +1608,23 @@ export class Sim {
   /** Villapaita on työnjohtajan päällä. */
   private onBonusSuccess(c: CargoRt): void {
     const b = c.body;
+    if (this.job?.bonus === 'santa') {
+      // Pukki jää katolle vilkuttamaan: kuorma pysyy paikallaan.
+      const r = this.round.bonus(SANTA_POINTS, SANTA_SECONDS);
+      this.santaHappy = true;
+      this.phase = 'success';
+      this.phaseT = SUCCESS_HOLD - BONUS_HOLD;
+      this.emit({ type: 'bonusEnd', success: true, x: b.position.x, y: b.bounds.min.y, points: r.points, timeAdded: r.timeAdded, kind: 'santa' });
+      this.say('santaHappy');
+      return;
+    }
     const r = this.round.bonus(BONUS_POINTS, BONUS_SECONDS);
     Composite.remove(this.engine.world, b);
     this.cargo = null;
     this.sweaterWorn = true;
     this.phase = 'success';
     this.phaseT = SUCCESS_HOLD - BONUS_HOLD;
-    this.emit({ type: 'bonusEnd', success: true, x: b.position.x, y: b.bounds.min.y, points: r.points, timeAdded: r.timeAdded });
+    this.emit({ type: 'bonusEnd', success: true, x: b.position.x, y: b.bounds.min.y, points: r.points, timeAdded: r.timeAdded, kind: 'sweater' });
     this.say('tickle');
   }
 
@@ -1605,16 +1636,18 @@ export class Sim {
     this.pointer.down = false;
     this.latched = false;
     this.bonusT = 0;
-    this.emit({ type: 'bonusEnd', success: false, x: z.x, y: z.y, points: 0, timeAdded: 0 });
-    this.say('bonusMiss');
+    const kind = this.job.bonus;
+    this.emit({ type: 'bonusEnd', success: false, x: z.x, y: z.y, points: 0, timeAdded: 0, kind });
+    this.say(kind === 'santa' ? 'santaMiss' : 'bonusMiss');
     this.phase = 'failed';
     this.phaseT = 0;
   }
 
   /** Testien ja demotilan apu: aloittaa bonuskentän heti. */
-  debugStartBonus(): void {
-    this.bonusPending = true;
+  debugStartBonus(kind: BonusKind = 'sweater'): void {
+    this.bonusPending = kind;
     this.bonusDone = false;
+    this.santaDone = false;
     this.phase = 'idle';
     this.nextJob();
   }

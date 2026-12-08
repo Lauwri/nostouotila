@@ -3,7 +3,7 @@ import { Bot } from '../src/game/bot';
 import { CARGO } from '../src/game/cargo';
 import { START_TIME } from '../src/game/round';
 import { LIFTS_PER_MACHINE } from '../src/game/machines';
-import { BONUS_AFTER_LIFTS, BONUS_POINTS, BONUS_TIME, STRAIN_WARN, Sim, STEP, TRANSITION_TIME, type SimEvent } from '../src/game/sim';
+import { BONUS_AFTER_LIFTS, BONUS_POINTS, BONUS_TIME, SANTA_AFTER_LIFTS, SANTA_POINTS, SANTA_TIME, STRAIN_WARN, Sim, STEP, TRANSITION_TIME, type SimEvent } from '../src/game/sim';
 
 /** Ajaa simulaatiota kiintein askelin. Lopettaa, kun `until` palauttaa true. */
 function run(sim: Sim, seconds: number, opts: { bot?: Bot; until?: (events: SimEvent[]) => boolean; keepTime?: boolean } = {}): SimEvent[] {
@@ -420,7 +420,7 @@ describe('bonuskenttä: villapaita työnjohtajalle', () => {
       },
     });
     expect(liftsAtStart).toBe(BONUS_AFTER_LIFTS);
-    expect(sim.job?.bonus).toBe(true);
+    expect(sim.job?.bonus).toBe('sweater');
     expect(sim.job?.cargo.id).toBe('villapaita');
     expect(sim.statics.some((s) => s.spec.kind === 'foreman')).toBe(true);
     const end = ev.find((e) => e.type === 'bonusEnd');
@@ -438,8 +438,8 @@ describe('bonuskenttä: villapaita työnjohtajalle', () => {
     expect(sim.round.score).toBe(scoreBefore + BONUS_POINTS);
     // Työt jatkuvat tavallisella nostolla, eikä bonusta tule toista kertaa.
     const more = run(sim, 150, { bot, keepTime: true });
-    expect(has(more, 'bonusStart')).toBe(false);
-    expect(sim.job?.bonus).toBeFalsy();
+    expect(more.some((e) => e.type === 'bonusStart' && e.kind === 'sweater')).toBe(false);
+    expect(sim.job?.bonus).not.toBe('sweater');
     expect(sim.round.lifts).toBeGreaterThan(BONUS_AFTER_LIFTS);
   });
 
@@ -447,7 +447,7 @@ describe('bonuskenttä: villapaita työnjohtajalle', () => {
     const sim = new Sim({ seed: 4 });
     sim.startRound(0);
     sim.debugStartBonus();
-    expect(sim.job?.bonus).toBe(true);
+    expect(sim.job?.bonus).toBe('sweater');
     const clock = sim.round.timeLeft;
     const ev = run(sim, BONUS_TIME + 3, { until: (e) => has(e, 'bonusEnd') });
     const end = ev.find((e) => e.type === 'bonusEnd');
@@ -470,5 +470,59 @@ describe('bonuskenttä: villapaita työnjohtajalle', () => {
       const end = ev.find((e) => e.type === 'bonusEnd');
       expect(end && end.type === 'bonusEnd' && end.success, `kone ${mi}`).toBe(true);
     }
+  });
+});
+
+describe('joulupukkikenttä: pukki reessään katolle', () => {
+  it('tulee kymmenennen noston jälkeen, pukki kiittää ja palkinto maksetaan', () => {
+    const sim = new Sim({ seed: 21 });
+    const bot = new Bot(sim);
+    sim.startRound(0);
+    let liftsAtStart = -1;
+    let scoreAtStart = 0;
+    const ev = run(sim, 400, {
+      bot,
+      keepTime: true,
+      until: (e) => {
+        if (liftsAtStart < 0 && e.some((x) => x.type === 'bonusStart' && x.kind === 'santa')) {
+          liftsAtStart = sim.round.lifts;
+          scoreAtStart = sim.round.score;
+        }
+        return e.some((x) => x.type === 'bonusEnd' && x.kind === 'santa');
+      },
+    });
+    expect(liftsAtStart).toBe(SANTA_AFTER_LIFTS);
+    expect(sim.job?.cargo.id).toBe('joulupukki');
+    const end = ev.find((e) => e.type === 'bonusEnd' && e.kind === 'santa');
+    expect(end && end.type === 'bonusEnd' && end.success).toBe(true);
+    expect(sim.santaHappy).toBe(true);
+    expect(sim.round.score).toBe(scoreAtStart + SANTA_POINTS);
+    const happy = ev.filter((e) => e.type === 'say').map((e) => (e.type === 'say' ? e.line : null)).find((l) => l?.event === 'santaHappy');
+    expect(happy?.who).toBe('pukki');
+    expect(happy?.text).toMatch(/Hoho/);
+  });
+
+  it('pukin nosto onnistuu jokaisella koneella', () => {
+    for (let mi = 0; mi < 6; mi++) {
+      const sim = new Sim({ seed: 50 + mi });
+      const bot = new Bot(sim);
+      sim.startRound(0);
+      sim.debugJumpToMachine(mi);
+      sim.debugStartBonus('santa');
+      expect(sim.job?.bonus).toBe('santa');
+      const ev = run(sim, SANTA_TIME + 2, { bot, until: (e) => has(e, 'bonusEnd') });
+      const end = ev.find((e) => e.type === 'bonusEnd');
+      expect(end && end.type === 'bonusEnd' && end.success, `kone ${mi}`).toBe(true);
+    }
+  });
+
+  it('pukin rikkominen tai ajan loppuminen ei maksa kypärää', () => {
+    const sim = new Sim({ seed: 8 });
+    sim.startRound(0);
+    sim.debugStartBonus('santa');
+    const ev = run(sim, SANTA_TIME + 3, { until: (e) => has(e, 'bonusEnd') });
+    const end = ev.find((e) => e.type === 'bonusEnd');
+    expect(end && end.type === 'bonusEnd' && end.success).toBe(false);
+    expect(sim.round.mistakes).toBe(0);
   });
 });

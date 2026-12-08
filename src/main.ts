@@ -280,10 +280,12 @@ function frame(now: number): void {
       mistakes: r.mistakes, multiplier: r.multiplier,
       bonus: sim.job?.bonus ? sim.bonusT : null,
     });
-    const bonusLive = !!sim.job?.bonus && sim.mode === 'playing' && !sim.sweaterWorn && sim.bonusT > 0;
+    const bonusLive = !!sim.job?.bonus && sim.mode === 'playing' && !sim.sweaterWorn && !sim.santaHappy && sim.bonusT > 0;
     ui.setHint(
       sim.latched ? LATCH_HINT
-        : bonusLive ? `BONUS: nosta villapaita työnjohtajan päälle! ${Math.ceil(sim.bonusT)} s`
+        : bonusLive ? (sim.job?.bonus === 'santa'
+          ? `BONUS: nosta joulupukki reessään katolle! ${Math.ceil(sim.bonusT)} s`
+          : `BONUS: nosta villapaita työnjohtajan päälle! ${Math.ceil(sim.bonusT)} s`)
           : !firstLiftDone && sim.mode === 'playing' ? FIRST_HINT : '',
     );
   }

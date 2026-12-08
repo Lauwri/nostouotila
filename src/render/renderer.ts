@@ -3,7 +3,7 @@ import { MACHINES } from '../game/machines';
 import { clamp, lerp, smooth } from '../game/rng';
 import { STRAIN_WARN, TRANSITION_TIME, type Sim, type SimEvent } from '../game/sim';
 import { formatEuro } from '../game/round';
-import { debrisColors, drawCargo } from './cargoArt';
+import { cargoMood, debrisColors, drawCargo } from './cargoArt';
 import { FONT, INK, box, circle, glow, groundShadow, line, poly, text, type Ctx } from './draw';
 import { ENVS, type EnvFrame } from './env';
 import { Fx, WeatherFx } from './fx';
@@ -267,7 +267,7 @@ export class Renderer {
         fx.text('PUOMI POIKKI!', e.x + 120, e.y - 80, '#ff5a4f', 44, 2.4);
         break;
       case 'bonusStart':
-        fx.text('BONUSKENTTÄ!', e.x, e.y - 120, '#ffe14a', 44, 2.4);
+        fx.text(e.kind === 'santa' ? 'JOULUPUKKI!' : 'BONUSKENTTÄ!', e.x, e.y - 120, e.kind === 'santa' ? '#ff5a4f' : '#ffe14a', 44, 2.4);
         fx.stars(e.x, e.y - 60, 14);
         break;
       case 'bonusEnd':
@@ -377,6 +377,7 @@ export class Renderer {
       drawWalker(ctx, w.x, w.state, w.dir, w.fall, w.t, t, w.v);
     }
 
+    cargoMood.santaHappy = sim.santaHappy;
     // Kohdealue
     const c = sim.cargo;
     if (job && (c || sim.phase === 'success')) {

@@ -7,6 +7,9 @@ import { INK, box, circle, fillStroke, hash, hgrad, line, poly, rr, shade, text,
  */
 type Painter = (ctx: Ctx, w: number, h: number, t: number) => void;
 
+/** Piirron tila, jota kuormat voivat käyttää: joulupukki vilkuttaa onnistuneen noston jälkeen. */
+export const cargoMood = { santaHappy: false };
+
 const WOOD = '#d9a55b';
 const WOOD_D = '#a8743a';
 
@@ -90,6 +93,81 @@ export function drawSweater(ctx: Ctx, w: number, h: number, worn = false, sleeve
 }
 
 const P: Record<string, Painter> = {
+  joulupukki(ctx, w, h, t) {
+    const happy = cargoMood.santaHappy;
+    const bot = h / 2;
+    // Jalakset: kiiltävät, kaartuvat eteen (oikealle)
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.46, bot - 4);
+    ctx.lineTo(w * 0.34, bot - 4);
+    ctx.quadraticCurveTo(w * 0.5, bot - 4, w * 0.48, bot - 22);
+    ctx.quadraticCurveTo(w * 0.46, bot - 34, w * 0.38, bot - 30);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.strokeStyle = '#e8c35a';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+    for (const x of [-w * 0.3, w * 0.18]) line(ctx, x, bot - 6, x, bot - 18, INK, 4);
+    // Lahjasäkki takana ja paketteja
+    ctx.beginPath();
+    ctx.ellipse(-w * 0.3, -h * 0.02, w * 0.17, h * 0.3, -0.15, 0, Math.PI * 2);
+    fillStroke(ctx, '#9a6b3c', INK, 2);
+    box(ctx, -w * 0.4, -h * 0.36, 20, 16, 2, '#3ddc6a', INK, 1.4);
+    line(ctx, -w * 0.4 + 10, -h * 0.36, -w * 0.4 + 10, -h * 0.36 + 16, '#ff5a4f', 2);
+    box(ctx, -w * 0.27, -h * 0.42, 18, 18, 2, '#2f6fb5', INK, 1.4);
+    line(ctx, -w * 0.27, -h * 0.42 + 9, -w * 0.27 + 18, -h * 0.42 + 9, '#ffe14a', 2);
+    // Reen kori: punainen, kultareunus ja kiekura edessä
+    poly(ctx, [-w * 0.46, bot - 18, -w * 0.48, -h * 0.02, -w * 0.36, h * 0.02, w * 0.26, h * 0.02, w * 0.4, -h * 0.12, w * 0.42, bot - 26, w * 0.3, bot - 18]);
+    fillStroke(ctx, '#c8202f', INK, 2.2);
+    line(ctx, -w * 0.44, h * 0.06, w * 0.3, h * 0.06, '#e8c35a', 3);
+    ctx.beginPath();
+    ctx.arc(w * 0.36, -h * 0.13, 7, Math.PI * 0.2, Math.PI * 1.9);
+    ctx.strokeStyle = '#e8c35a';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // Joulupukki istuu korissa
+    const sx = w * 0.04;
+    const bob = Math.sin(t * (happy ? 9 : 2.2)) * (happy ? 2 : 0.8);
+    // Vartalo
+    ctx.beginPath();
+    ctx.ellipse(sx, -h * 0.06 + bob, w * 0.16, h * 0.2, 0, 0, Math.PI * 2);
+    fillStroke(ctx, '#d42a32', INK, 2);
+    line(ctx, sx - w * 0.15, -h * 0.02 + bob, sx + w * 0.15, -h * 0.02 + bob, '#1c2026', 5);
+    box(ctx, sx - 5, -h * 0.06 + bob, 10, 8, 1.5, '#e8c35a', INK, 1);
+    // Käsi: vilkuttaa onnellisena, muuten pitää ohjaksista kiinni
+    const shx = sx + w * 0.12;
+    const shy = -h * 0.16 + bob;
+    const wave = Math.sin(t * 10) * 0.5;
+    const hx = happy ? shx + 14 + Math.sin(t * 10) * 6 : shx + 20;
+    const hy = happy ? shy - 30 - wave * 4 : shy + 14;
+    line(ctx, shx, shy, hx, hy, INK, 10);
+    line(ctx, shx, shy, hx, hy, '#d42a32', 7);
+    circle(ctx, hx, hy, 5, '#ffffff', INK, 1.4);
+    if (!happy) line(ctx, hx, hy, w * 0.5, -h * 0.05, '#7a5a34', 1.6);
+    // Pää, parta ja tonttulakki
+    const hyH = -h * 0.36 + bob;
+    circle(ctx, sx, hyH, 13, '#f0bf95', INK, 1.8);
+    ctx.beginPath();
+    ctx.moveTo(sx - 13, hyH + 1);
+    ctx.quadraticCurveTo(sx - 12, hyH + 26, sx, hyH + 28);
+    ctx.quadraticCurveTo(sx + 12, hyH + 26, sx + 13, hyH + 1);
+    ctx.quadraticCurveTo(sx, hyH + 10, sx - 13, hyH + 1);
+    fillStroke(ctx, '#ffffff', INK, 1.6);
+    circle(ctx, sx + 2, hyH + 2, 3, '#ff8a80', null);
+    circle(ctx, sx - 4, hyH - 3, 1.6, INK, null);
+    circle(ctx, sx + 6, hyH - 3, 1.6, INK, null);
+    if (happy) {
+      ctx.beginPath();
+      ctx.ellipse(sx + 1, hyH + 10, 4, 3, 0, 0, Math.PI);
+      fillStroke(ctx, '#7a1f1f', INK, 1.2);
+    }
+    poly(ctx, [sx - 14, hyH - 6, sx + 14, hyH - 6, sx - 2 - Math.sin(t * 3) * 3, hyH - 30, sx - 20, hyH - 20]);
+    fillStroke(ctx, '#d42a32', INK, 1.8);
+    box(ctx, sx - 15, hyH - 9, 30, 7, 3, '#ffffff', INK, 1.4);
+    circle(ctx, sx - 20, hyH - 20, 4.5, '#ffffff', INK, 1.3);
+  },
   villapaita(ctx, w, h) {
     drawSweater(ctx, w, h);
   },

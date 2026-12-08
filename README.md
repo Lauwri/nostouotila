@@ -76,6 +76,9 @@ node scripts/serve-dist.mjs   # http://127.0.0.1:4173/peli/
 - **Bonus level.** Once per round, after the sixth successful lift, the foreman is cold. Lift the sweater onto
   him within 30 seconds: he says it tickles and the round gets +500 € and +10 s. The round clock stops during
   the bonus, and missing it costs nothing.
+- **Santa level.** Once per round, after the tenth successful lift, Santa's reindeer are on strike. Lift Santa
+  in his sledge onto a house roof within 40 seconds: he waves, says "Hohohoo!" and the round gets +1 000 € and
+  +15 s. The round clock stops during the level, and missing or breaking the sledge costs no helmet.
 - **Scoring.** 100 € per lift, +50 € for a perfect placement, up to +200 € for difficulty, multiplied by a combo
   of up to 5×. Breaking scenery costs at least 100 €.
 - **Records.** Best score, longest streak, highest machine and the mute setting are stored in LocalStorage under

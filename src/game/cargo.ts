@@ -83,8 +83,10 @@ export const CARGO: readonly CargoDef[] = [
 
 /** Bonuskentän erikoiskuorma: ei kuulu tavallisten nostojen arvontaan. */
 export const SWEATER: CargoDef = c('villapaita', 'Villapaita', 0, 96, 64, 60, 0, 0.35, 'soft', 0.2);
+/** Joulupukki reessään lahjasäkin kanssa (joulupukkikenttä). */
+export const SANTA: CargoDef = c('joulupukki', 'Joulupukki reessä', 0, 150, 100, 700, 0.3, 0.5, 'wood', 0.35);
 
-const BY_ID = new Map([...CARGO, SWEATER].map((d) => [d.id, d]));
+const BY_ID = new Map([...CARGO, SWEATER, SANTA].map((d) => [d.id, d]));
 export function cargoById(id: string): CargoDef {
   const d = BY_ID.get(id);
   if (!d) throw new Error(`Tuntematon kuorma: ${id}`);

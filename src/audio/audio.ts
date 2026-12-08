@@ -372,7 +372,7 @@ export class AudioEngine {
   }
 
   private voice(who: Speaker): void {
-    const base = { tj: 150, raksa: 120, asiakas: 250, paku: 180, naapuri: 210 }[who];
+    const base = { tj: 150, raksa: 120, asiakas: 250, paku: 180, naapuri: 210, pukki: 95 }[who];
     for (let i = 0; i < 4; i++) {
       this.tone(base * (1 + (Math.random() - 0.4) * 0.3), 0.06, 0.07, 'square', i * 0.065, { to: base * 0.9 });
     }
@@ -441,11 +441,23 @@ export class AudioEngine {
         this.noise(0.4, 0.2, 'lowpass', 900, 0.7, 0, 200);
         break;
       case 'bonusStart':
-        this.chime([7, 12, 16, 19, 24], 0.08, 0.18, 'square');
+        if (e.kind === 'santa') {
+          // Kulkuset
+          for (let i = 0; i < 10; i++) this.tone(2300 + (i % 3) * 260, 0.05, 0.06, 'triangle', i * 0.07);
+          this.chime([12, 16, 19, 24], 0.12, 0.14, 'triangle');
+        } else {
+          this.chime([7, 12, 16, 19, 24], 0.08, 0.18, 'square');
+        }
         break;
       case 'bonusEnd':
         if (e.success) {
           this.fanfare();
+          if (e.kind === 'santa') {
+            // Hohohoo ja kulkuset
+            for (let i = 0; i < 3; i++) this.tone(150 - i * 8, 0.22, 0.2, 'sawtooth', 0.35 + i * 0.28, { to: 110 });
+            for (let i = 0; i < 12; i++) this.tone(2300 + (i % 3) * 260, 0.05, 0.05, 'triangle', 0.3 + i * 0.07);
+            break;
+          }
           // kikatus
           for (let i = 0; i < 7; i++) this.tone(520 + (i % 2) * 140 + Math.random() * 40, 0.07, 0.09, 'triangle', 0.35 + i * 0.085, { to: 440 });
         } else {

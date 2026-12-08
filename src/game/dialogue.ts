@@ -3,13 +3,14 @@
  * Hahmot ovat kuvitteellisia työmaan tyyppejä; vitsit kohdistuvat pelaajan
  * mokiin ja työmaan sattumuksiin.
  */
-export type Speaker = 'tj' | 'raksa' | 'asiakas' | 'paku' | 'naapuri';
+export type Speaker = 'tj' | 'raksa' | 'asiakas' | 'paku' | 'naapuri' | 'pukki';
 
 export const SPEAKER_NAMES: Record<Speaker, string> = {
   tj: 'Työnjohtaja',
   raksa: 'Raksamies',
   asiakas: 'Asiakas',
   paku: 'Pakukuski',
+  pukki: 'Joulupukki',
   naapuri: 'Naapuri',
 };
 
@@ -22,7 +23,8 @@ export type HumorEvent =
   | 'clutter' | 'absurd' | 'lehma' | 'kuusi' | 'ankka' | 'vene' | 'sauna' | 'vessa'
   | 'kuppi' | 'tonttu' | 'hirvi' | 'kioski' | 'iv' | 'recover' | 'lost' | 'lastChance'
   | 'swing' | 'gameOver' | 'timeUp' | 'craneStrain' | 'craneLow' | 'craneBreak' | 'scrape'
-  | 'bonusStart' | 'tickle' | 'bonusMiss' | 'workerHit' | 'workerDodge' | 'birdHit';
+  | 'bonusStart' | 'tickle' | 'bonusMiss' | 'workerHit' | 'workerDodge' | 'birdHit'
+  | 'santaStart' | 'santaHappy' | 'santaMiss';
 
 export interface Line {
   who: Speaker;
@@ -315,6 +317,19 @@ export const LINES: Record<HumorEvent, readonly Line[]> = {
     L('tj', 'Linnut ei lue työmaakylttejä.'),
     L('raksa', 'Kraak! Ja kone kolahti.'),
   ],
+  santaStart: [
+    L('pukki', 'Hohoo! Porot lakkoilee. Nostatko minut reineni katolle?'),
+    L('pukki', 'Hyvää joulua! Reki katolle, niin pääsen savupiippuun.'),
+  ],
+  santaHappy: [
+    L('pukki', 'Hohohoo! Kiitos kyydistä, hyvää joulua!'),
+    L('pukki', 'Hohoo! Pehmeä lasku. Lahja kuljettajalle!'),
+    L('pukki', 'Hohohoo! Parempi kuin porot!'),
+  ],
+  santaMiss: [
+    L('pukki', 'Hoo-hoo... no, kävellään sitten.'),
+    L('pukki', 'Ei se mitään. Ensi jouluna uudestaan!'),
+  ],
   bonusMiss: [
     L('tj', 'No ei sitten. Hytisen hiljaa ja jatketaan.'),
     L('tj', 'Jäädyn tähän. Takaisin töihin.'),
@@ -339,7 +354,7 @@ const COOLDOWN: Partial<Record<HumorEvent, number>> = {
 
 /** Tärkeät repliikit ohittavat yleisen hiljaisen hetken. */
 const PRIORITY: Partial<Record<HumorEvent, number>> = {
-  workerHit: 3, birdHit: 3, workerDodge: 1, break: 3, breakGlass: 3, gameOver: 5, timeUp: 5, craneBreak: 6, tickle: 6, bonusStart: 4, bonusMiss: 4, craneLow: 4, craneStrain: 3, record: 4, newMachine: 3, machine2: 3,
+  santaStart: 4, santaHappy: 6, santaMiss: 4, workerHit: 3, birdHit: 3, workerDodge: 1, break: 3, breakGlass: 3, gameOver: 5, timeUp: 5, craneBreak: 6, tickle: 6, bonusStart: 4, bonusMiss: 4, craneLow: 4, craneStrain: 3, record: 4, newMachine: 3, machine2: 3,
   machine3: 3, machine4: 3, machine5: 3, machine6: 3, pinkPraise: 4, oneMore: 4, lastLift: 3,
   van: 3, customerMove: 3, vanHit: 3, coffeeHit: 3, lost: 3, lastChance: 4, perfect: 2,
   firstSuccess: 3, propDamage: 2, combo5: 3,
