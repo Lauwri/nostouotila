@@ -170,7 +170,7 @@ describe('koneiden eteneminen', () => {
     expect(MACHINES.map((m) => m.name)).toEqual([
       'Merlo P25.6', 'Merlo Panoramic 40.17', 'Merlo Roto 40.17', 'Merlo Roto 50.26', 'Merlo Roto 50.30', 'Merlo Roto 50.35',
     ]);
-    expect(MACHINES.map((m) => m.paint)).toEqual(['green', 'green', 'green', 'pink', 'pinkgreen', 'chrome']);
+    expect(MACHINES.map((m) => m.paint)).toEqual(['green', 'green', 'green', 'pink', 'pink', 'greengold']);
   });
 
   it('kone vaihtuu joka neljännen onnistuneen noston jälkeen ja kromi jää käyttöön', () => {

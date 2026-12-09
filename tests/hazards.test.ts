@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { birdInterval, distToSegment, freeStretches, walkerCount, type Walker } from '../src/game/hazards';
+import { droneInterval, distToSegment, freeStretches, walkerCount, type Walker } from '../src/game/hazards';
 import { Rng } from '../src/game/rng';
 import { Sim, STEP, type SimEvent } from '../src/game/sim';
 
@@ -28,9 +28,9 @@ describe('vaarojen apufunktiot', () => {
     const rng = new Rng(1);
     expect(walkerCount(0, 0, rng)).toBe(0);
     expect(walkerCount(0, 1, rng)).toBe(0);
-    expect(birdInterval(0, 3)).toBeNull();
-    const early = birdInterval(1, 4)!;
-    const late = birdInterval(5, 20)!;
+    expect(droneInterval(0, 3)).toBeNull();
+    const early = droneInterval(1, 4)!;
+    const late = droneInterval(5, 20)!;
     expect(late[1]).toBeLessThan(early[0]);
     let few = 0;
     let many = 0;
@@ -90,23 +90,23 @@ describe('työmaan vaarat pelissä', () => {
     expect(ev.some((e) => e.type === 'workerHit')).toBe(false);
   });
 
-  it('puomiin lentävä lintu kolhii konetta', () => {
+  it('puomiin lentävä drooni kolhii konetta', () => {
     const sim = new Sim({ seed: 2 });
     sim.startRound(0);
     steps(sim, 0.5);
     const tip = sim.boom.tip;
-    sim.birds.push({ id: 1, x: tip.x * 0.7 + 60, y: sim.boom.tip.y * 0.7 + (-sim.machine.pivotH) * 0.3, vx: -200, vy: 0, phase: 0, hit: false, spin: 0 });
+    sim.drones.push({ id: 1, x: tip.x * 0.7 + 60, y: sim.boom.tip.y * 0.7 + (-sim.machine.pivotH) * 0.3, vx: -200, vy: 0, phase: 0, hit: false, spin: 0 });
     const ev = steps(sim, 1);
-    expect(ev.some((e) => e.type === 'birdHit')).toBe(true);
+    expect(ev.some((e) => e.type === 'droneHit')).toBe(true);
     expect(sim.craneHp).toBeLessThan(95);
   });
 
-  it('lintuja alkaa lentää myöhemmillä koneilla', () => {
+  it('drooneja alkaa lentää myöhemmillä koneilla', () => {
     const sim = new Sim({ seed: 3 });
     sim.startRound(0);
     sim.debugJumpToMachine(4);
     sim.round.timeLeft = 500;
     const ev = steps(sim, 30);
-    expect(ev.filter((e) => e.type === 'birdSpawn').length).toBeGreaterThanOrEqual(2);
+    expect(ev.filter((e) => e.type === 'droneSpawn').length).toBeGreaterThanOrEqual(2);
   });
 });

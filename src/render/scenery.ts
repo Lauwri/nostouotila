@@ -743,44 +743,39 @@ export function drawWalker(
   ctx.restore();
 }
 
-/** Lintu (lokki). Osuman jälkeen pyörii ja putoaa. */
-export function drawBird(ctx: Ctx, x: number, y: number, t: number, hit: boolean, spin: number, dir: number, s = 1): void {
+/** Kuvausdrooni: neljä roottoria, kamera ja vilkkuva valo. Osuman jälkeen pyörii ja putoaa. */
+export function drawDrone(ctx: Ctx, x: number, y: number, t: number, hit: boolean, spin: number, dir: number, s = 1): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s * (dir < 0 ? 1 : -1), s);
-  if (hit) ctx.rotate(spin);
-  const flap = hit ? 0.2 : Math.sin(t * 14);
-  // Siivet
+  ctx.rotate(hit ? spin : Math.sin(t * 3) * 0.06 + 0.12);
   ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-2, -2);
-  ctx.quadraticCurveTo(6, -10 - flap * 10, 18, -4 - flap * 14);
-  ctx.moveTo(-2, -2);
-  ctx.quadraticCurveTo(-8, -12 - flap * 10, -18, -6 - flap * 14);
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 6;
-  ctx.stroke();
-  ctx.strokeStyle = '#e9edf0';
-  ctx.lineWidth = 3.4;
-  ctx.stroke();
-  // Vartalo, pää ja nokka
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 13, 6.5, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#ffffff';
-  ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
-  circle(ctx, -12, -3, 5, '#ffffff', INK, 1.6);
-  poly(ctx, [-16, -3, -23, -1, -16, 0]);
-  ctx.fillStyle = '#ffb020';
-  ctx.fill();
+  // Varret
+  line(ctx, -16, -4, 16, -4, INK, 5);
+  line(ctx, -16, -4, 16, -4, '#4b5562', 3);
+  // Roottorit: pyörivä läpinäkyvä kiekko
+  for (const rx of [-17, 17]) {
+    line(ctx, rx, -4, rx, -9, INK, 2.5);
+    const blade = hit ? 0.25 : Math.abs(Math.sin(t * 40 + rx));
+    ctx.beginPath();
+    ctx.ellipse(rx, -10, 11, 2.2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(200,210,222,${0.35 + 0.3 * blade})`;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(16,21,27,0.6)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  // Runko
+  box(ctx, -9, -8, 18, 10, 4, '#e9edf0', INK, 1.8);
+  // Kamera alla
+  box(ctx, -4, 1, 8, 6, 2, '#2b323b', INK, 1.2);
+  circle(ctx, -1, 4, 1.8, '#3fa2ff', null);
+  // Vilkkuva valo
+  const blink = Math.sin(t * 8) > 0.2;
+  circle(ctx, 6, -5, 1.8, hit ? '#ff3b30' : blink ? '#ff3b30' : '#5a1a18', null);
   if (hit) {
-    line(ctx, -14, -5, -10, -1, INK, 1.4);
-    line(ctx, -14, -1, -10, -5, INK, 1.4);
-  } else {
-    circle(ctx, -13, -4, 1.3, INK, null);
+    // Savua ja kipinä
+    circle(ctx, 0, -14, 4, 'rgba(60,60,60,0.5)', null);
   }
   ctx.restore();
 }

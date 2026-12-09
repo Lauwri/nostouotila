@@ -416,12 +416,12 @@ export class AudioEngine {
       case 'workerDodge':
         this.tone(660, 0.08, 0.08, 'square', 0, { to: 880 });
         break;
-      case 'birdSpawn':
-        // Kaukainen lokin kirkaisu varoitukseksi
-        this.tone(1250, 0.16, 0.06, 'sawtooth', 0, { to: 900 });
-        this.tone(1180, 0.2, 0.05, 'sawtooth', 0.2, { to: 820 });
+      case 'droneSpawn':
+        // Droonin surina varoitukseksi
+        this.tone(190, 0.9, 0.05, 'sawtooth', 0, { to: 230 });
+        this.tone(380, 0.9, 0.03, 'square', 0, { to: 460 });
         break;
-      case 'birdHit':
+      case 'droneHit':
         this.tone(1400, 0.12, 0.12, 'sawtooth', 0, { to: 700 });
         this.tone(120, 0.3, 0.45, 'sine', 0.02, { to: 60 });
         this.noise(0.25, 0.32, 'bandpass', 1800, 0.9, 0.02, 400);
@@ -548,7 +548,7 @@ export class AudioEngine {
       this.beepT = 0;
     }
 
-    // työmaan taustaäänet: kaukaista vasarointia, peruutuspiippausta ja lintuja
+    // työmaan taustaäänet: kaukaista vasarointia, peruutuspiippausta ja kompressorin hurinaa
     this.ambT -= dt;
     if (this.ambT <= 0) {
       this.ambT = 3.5 + Math.random() * 6;
@@ -559,8 +559,6 @@ export class AudioEngine {
           this.tone(520 + Math.random() * 60, 0.06, 0.035, 'square', i * 0.21, { to: 300 });
           this.noise(0.03, 0.03, 'bandpass', 1800, 2, i * 0.21);
         }
-      } else if (r < 0.6 && s.weather !== 'snow') {
-        for (let i = 0; i < 3; i++) this.tone(2400 + Math.random() * 900, 0.09, 0.022, 'sine', i * 0.13, { to: 3300 + Math.random() * 600 });
       } else if (r < 0.75) {
         for (let i = 0; i < 4; i++) this.tone(1175, 0.16, 0.014, 'square', i * 0.5);
       } else {

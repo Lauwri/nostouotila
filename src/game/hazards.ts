@@ -1,7 +1,7 @@
 import { clamp, type Rng } from './rng';
 
 /**
- * Työmaan vaarat: kohdealueella harhailevat rakennusmiehet ja puomiin lentävät linnut.
+ * Työmaan vaarat: kohdealueella harhailevat rakennusmiehet ja puomiin lentävät kuvausdroonit.
  * Molempia tulee sitä enemmän, mitä pidemmälle peli etenee.
  */
 
@@ -24,7 +24,7 @@ export interface Walker {
   fall: number;
 }
 
-export interface Bird {
+export interface Drone {
   id: number;
   x: number;
   y: number;
@@ -38,8 +38,8 @@ export interface Bird {
 /** Ihmisen törmäyslaatikon puolileveys ja korkeus. */
 export const WALKER_HALF_W = 13;
 export const WALKER_H = 72;
-/** Linnun osumasäde puomiin. */
-export const BIRD_RADIUS = 16;
+/** Droonin osumasäde puomiin. */
+export const DRONE_RADIUS = 16;
 
 /** Montako rakennusmiestä kohdealueella kuljeskelee tällä nostolla. */
 export function walkerCount(machineIndex: number, liftIndex: number, rng: Rng): number {
@@ -48,16 +48,16 @@ export function walkerCount(machineIndex: number, liftIndex: number, rng: Rng): 
   return Math.max(0, base - (rng.chance(0.3) ? 1 : 0));
 }
 
-/** Lintujen väli sekunteina, tai null, jos lintuja ei vielä ole. */
-export function birdInterval(machineIndex: number, liftIndex: number): [number, number] | null {
+/** Droonien väli sekunteina, tai null, jos drooneja ei vielä ole. */
+export function droneInterval(machineIndex: number, liftIndex: number): [number, number] | null {
   if (liftIndex < 4) return null;
   const mi = clamp(machineIndex, 0, 5);
   const base = [16, 14, 11, 9, 7.5, 6][mi];
   return [base * 0.7, base * 1.3];
 }
 
-/** Linnun osumavahinko koneelle (kuntoprosentteina). */
-export function birdDamage(machineIndex: number, rng: Rng): number {
+/** Droonin osumavahinko koneelle (kuntoprosentteina). */
+export function droneDamage(machineIndex: number, rng: Rng): number {
   return [10, 11, 13, 15, 17, 19][clamp(machineIndex, 0, 5)] + rng.range(0, 4);
 }
 

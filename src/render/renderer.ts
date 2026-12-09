@@ -8,7 +8,7 @@ import { FONT, INK, box, circle, glow, groundShadow, line, poly, text, type Ctx 
 import { ENVS, type EnvFrame } from './env';
 import { Fx, WeatherFx } from './fx';
 import { drawMachine, exhaustPoint, type MachinePose } from './machine';
-import { drawBird, drawStatic, drawWalker, drawZone, staticDebris } from './scenery';
+import { drawDrone, drawStatic, drawWalker, drawZone, staticDebris } from './scenery';
 
 /** Kamera, piirtojärjestys ja tehosteiden kytkentä pelitapahtumiin. */
 /** Puhelimella toteutuva osuus kameran seuraamisesta ja zoomista (70 % vähemmän). */
@@ -219,10 +219,10 @@ export class Renderer {
       case 'workerDodge':
         fx.text('!', e.x, e.y - 20, '#ffd21f', 34, 0.8);
         break;
-      case 'birdHit':
+      case 'droneHit':
         fx.sparks(e.x, e.y, 6, '#ffffff');
         fx.dust(e.x, e.y, 10, '#f2f4f6', 40);
-        fx.text('KRAAK!', e.x, e.y - 30, '#ffffff', 30, 1.2);
+        fx.text('KOPS!', e.x, e.y - 30, '#ffffff', 30, 1.2);
         fx.addShake(7);
         break;
       case 'misplaced': {
@@ -442,7 +442,7 @@ export class Renderer {
       }
     }
     this.drawRigging(ctx, simDt);
-    for (const bd of sim.birds) drawBird(ctx, bd.x, bd.y, t + bd.phase, bd.hit, bd.spin, bd.vx < 0 ? -1 : 1);
+    for (const bd of sim.drones) drawDrone(ctx, bd.x, bd.y, t + bd.phase, bd.hit, bd.spin, bd.vx < 0 ? -1 : 1);
 
     this.fx.draw(ctx);
 
@@ -468,8 +468,8 @@ export class Renderer {
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, vw, vh);
 
-    // Ruudun ulkopuolelta lähestyvä lintu näkyy reunassa varoituksena.
-    for (const bd of sim.birds) {
+    // Ruudun ulkopuolelta lähestyvä drooni näkyy reunassa varoituksena.
+    for (const bd of sim.drones) {
       if (bd.hit) continue;
       const p = this.worldToScreen(bd.x, bd.y);
       if (p.x <= vw - 4) continue;
@@ -486,7 +486,7 @@ export class Renderer {
       ctx.lineWidth = 3;
       ctx.strokeStyle = INK;
       ctx.stroke();
-      drawBird(ctx, -1, 1, t, false, 0, -1, 0.75);
+      drawDrone(ctx, -1, 1, t, false, 0, -1, 0.75);
       ctx.restore();
     }
 

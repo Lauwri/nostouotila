@@ -3,12 +3,12 @@
 *Ei se paina kuin pari tonnia.*
 
 A browser advertising game for [Nostopalvelu Uotila Oy](https://www.nostouotila.fi/). The player drags cargo
-with a telehandler, places it in the marked zone and works up from a green Merlo P25.6 to a chrome Roto 50.35.
+with a telehandler, places it in the marked zone and works up from a green Merlo P25.6 to the newest Roto 50.35, green with gold trim and Christmas lights.
 The game is in Finnish, runs entirely in the browser and needs no backend.
 
 | Start | Gameplay | Chrome stage | Results |
 | --- | --- | --- | --- |
-| ![Start screen](docs/screenshots/start.jpg) | ![Gameplay](docs/screenshots/gameplay.jpg) | ![Chrome machine](docs/screenshots/chrome.jpg) | ![Results](docs/screenshots/results.jpg) |
+| ![Start screen](docs/screenshots/start.jpg) | ![Gameplay](docs/screenshots/gameplay.jpg) | ![Newest machine](docs/screenshots/chrome.jpg) | ![Results](docs/screenshots/results.jpg) |
 
 ## Quick start
 
@@ -61,7 +61,7 @@ node scripts/serve-dist.mjs   # http://127.0.0.1:4173/peli/
   serious mistakes (cargo destroyed or lost), or at the 15-minute cap. Cargo that lands outside the zone can be
   picked up again.
 - **Machines.** Every fourth successful lift upgrades the machine: Merlo P25.6, Panoramic 40.17, Roto 40.17
-  (green), Roto 50.26 (pink), Roto 50.30 (pink and green), Roto 50.35 (chrome). Each machine has its own
+  (green), Roto 50.26 (pink), Roto 50.30 (pink), Roto 50.35 (green with gold trim and Christmas lights). Each machine has its own
   environment, cargo set, wind and precision requirements.
 - **Breakable equipment.** Driving too fast with a load, letting it swing wildly or dragging it against an
   obstacle strains the boom. A health bar above the machine shows its condition and flashes red under strain, the boom groans and glows red as a
@@ -70,9 +70,9 @@ node scripts/serve-dist.mjs   # http://127.0.0.1:4173/peli/
   obstacles takes damage at lower speeds than cargo set down, and breaks if hit hard enough.
 - **Site hazards.** From the third lift on, construction workers wander around the drop site (more of them on
   later machines). Cargo that approaches slowly makes them step aside; cargo swung into them knocks them over
-  (slapstick, helmet on), costs time and resets the combo. From the fifth lift on, gulls fly in from the right,
-  more often on later machines. A yellow badge at the screen edge warns of one coming. A gull that hits the boom
-  damages the crane. Tuning: `src/game/hazards.ts`.
+  (slapstick, helmet on), costs time and resets the combo. From the fifth lift on, camera drones fly in from the right,
+  more often on later machines. A yellow badge at the screen edge warns of one coming. A drone that hits the
+  boom damages the crane. Tuning: `src/game/hazards.ts`.
 - **Bonus level.** Once per round, after the sixth successful lift, the foreman is cold. Lift the sweater onto
   him within 30 seconds: he says it tickles and the round gets +500 € and +10 s. The round clock stops during
   the bonus, and missing it costs nothing.
@@ -135,7 +135,7 @@ Playwright is not a dependency of this project. The script uses a Playwright ins
 Add `?debug` to the URL to expose `window.__game` in the console:
 
 ```js
-__game.jump(5)         // jump to the chrome machine
+__game.jump(5)         // jump to the newest machine (Roto 50.35)
 __game.sim.debugStartBonus()  // start the sweater bonus level now
 __game.autoplay(true)  // let the autopilot play
 __game.sim             // simulation state

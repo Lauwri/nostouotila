@@ -7,7 +7,7 @@ import {
 import {
   LIFTS_PER_MACHINE, MACHINES, allowedLoad, canReachTip, clampTip, frontX, pivotY, type MachineDef, type Vec,
 } from './machines';
-import { BIRD_RADIUS, WALKER_H, WALKER_HALF_W, birdDamage, birdInterval, distToSegment, freeStretches, walkerCount, type Bird, type Walker } from './hazards';
+import { DRONE_RADIUS, WALKER_H, WALKER_HALF_W, droneDamage, droneInterval, distToSegment, freeStretches, walkerCount, type Drone, type Walker } from './hazards';
 import { MAX_PENALTY, MIN_PENALTY, Round, type LiftResult, type RoundSummary } from './round';
 import { Rng, clamp, lerp, smooth } from './rng';
 
@@ -68,8 +68,8 @@ export type SimEvent =
   | { type: 'craneBreak'; x: number; y: number }
   | { type: 'workerHit'; x: number; y: number; spectacle: number }
   | { type: 'workerDodge'; x: number; y: number }
-  | { type: 'birdSpawn'; x: number; y: number }
-  | { type: 'birdHit'; x: number; y: number; damage: number }
+  | { type: 'droneSpawn'; x: number; y: number }
+  | { type: 'droneHit'; x: number; y: number; damage: number }
   | { type: 'bonusStart'; x: number; y: number; time: number; kind: BonusKind }
   | { type: 'bonusEnd'; success: boolean; x: number; y: number; points: number; timeAdded: number; kind: BonusKind }
   | { type: 'record' };
@@ -207,9 +207,9 @@ export class Sim {
   santaHappy = false;
   /** Kohdealueella kuljeskelevat rakennusmiehet. */
   walkers: Walker[] = [];
-  /** Puomia uhkaavat linnut. */
-  birds: Bird[] = [];
-  private birdT = 4;
+  /** Puomia uhkaavat kuvausdroonit. */
+  drones: Drone[] = [];
+  private droneT = 4;
   private hazId = 1;
   private hazRng: Rng;
   private bonusDone = false;
@@ -433,8 +433,8 @@ export class Sim {
     this.latched = false;
     this.machineOffsetX = 0;
     this.transitionT = 0;
-    this.birds = [];
-    this.birdT = 4;
+    this.drones = [];
+    this.droneT = 4;
     this.lighting = 0;
     this.jobCount = 0;
     this.recentCargo = [];
@@ -611,7 +611,7 @@ export class Sim {
     this.processCollisions();
     this.updateStrain(h);
     this.updateWalkers(h);
-    this.updateBirds(h);
+    this.updateDrones(h);
     this.updatePhase(h);
   }
 
@@ -1175,46 +1175,46 @@ export class Sim {
     }
   }
 
-  private updateBirds(h: number): void {
+  private updateDrones(h: number): void {
     const m = this.machine;
     const playing = this.mode === 'playing' && !this.round.over;
     const calm = this.phase === 'transition' || !!this.job?.bonus || this.paused;
     const py = pivotY(m);
     if (playing && !calm && !this.craneBroken) {
-      this.birdT -= h;
-      if (this.birdT <= 0) {
-        const iv = birdInterval(this.machineIndex, this.round.lifts);
-        this.birdT = iv ? this.hazRng.range(iv[0], iv[1]) : 3;
+      this.droneT -= h;
+      if (this.droneT <= 0) {
+        const iv = droneInterval(this.machineIndex, this.round.lifts);
+        this.droneT = iv ? this.hazRng.range(iv[0], iv[1]) : 3;
         if (iv) {
           const tip = this.boom.tip;
-          // Useimmiten lintu lentää puomin korkeudella, joskus vähän ylempää tai alempaa.
+          // Useimmiten drooni lentää puomin korkeudella, joskus vähän ylempää tai alempaa.
           const k = this.hazRng.range(0.35, 1);
           const y = this.hazRng.chance(0.65)
             ? py + (tip.y - py) * k + this.hazRng.range(-40, 40)
             : this.hazRng.range(tip.y - 120, py - 30);
-          const bird: Bird = {
+          const drone: Drone = {
             id: this.hazId++, x: WORLD_RIGHT + 80, y: Math.min(y, py - 20),
             vx: -(150 + 15 * this.machineIndex + this.hazRng.range(0, 60)), vy: 0,
             phase: this.hazRng.range(0, 6), hit: false, spin: 0,
           };
-          this.birds.push(bird);
-          this.emit({ type: 'birdSpawn', x: bird.x, y: bird.y });
+          this.drones.push(drone);
+          this.emit({ type: 'droneSpawn', x: drone.x, y: drone.y });
         }
       }
     }
-    for (const bd of this.birds) {
+    for (const bd of this.drones) {
       if (!bd.hit) {
         bd.x += bd.vx * h;
         bd.y += Math.sin(this.time * 5 + bd.phase) * 26 * h;
         if (playing && !this.craneBroken) {
           const d = distToSegment(bd.x, bd.y, this.machineOffsetX, py, this.boom.tip.x, this.boom.tip.y);
-          if (d < BIRD_RADIUS) {
+          if (d < DRONE_RADIUS) {
             bd.hit = true;
             bd.vx = 110;
             bd.vy = -150;
-            const damage = birdDamage(this.machineIndex, this.hazRng);
-            this.emit({ type: 'birdHit', x: bd.x, y: bd.y, damage });
-            this.say('birdHit');
+            const damage = droneDamage(this.machineIndex, this.hazRng);
+            this.emit({ type: 'droneHit', x: bd.x, y: bd.y, damage });
+            this.say('droneHit');
             this.damageCrane(damage);
           }
         }
@@ -1225,7 +1225,7 @@ export class Sim {
         bd.spin += 14 * h;
       }
     }
-    this.birds = this.birds.filter((bd) => bd.x > WORLD_LEFT - 400 && bd.y < 60);
+    this.drones = this.drones.filter((bd) => bd.x > WORLD_LEFT - 400 && bd.y < 60);
   }
 
   /**

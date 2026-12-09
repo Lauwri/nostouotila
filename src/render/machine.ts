@@ -35,6 +35,54 @@ const GREEN: Pal = { main: '#1fa24f', dark: '#0f6b33', light: '#5fd68a', line: '
 const PINK: Pal = { main: '#ff4da6', dark: '#c21671', light: '#ff9fd0', line: '#4a0b2b' };
 const CHROME: Pal = { main: '#c9d4de', dark: '#56616e', light: '#ffffff', line: '#1a2028' };
 const STEEL = '#2b323b';
+const GOLD = '#f2c230';
+const GOLD_D = '#a87a12';
+/** Uusimman koneen (50.35) kultaiset kahvat, koristeet ja jouluvalot. Asetetaan drawMachinessa. */
+let golden = false;
+
+/** Nostopalvelu Uotilan logo: musta kilpi, keltainen reunus, NOSTOPALVELU / UOTILA / nostouotila.fi. */
+export function drawLogo(ctx: Ctx, cx: number, cy: number, w: number): void {
+  const k = w / 100;
+  const h = 44 * k;
+  box(ctx, cx - w / 2, cy - h / 2, w, h, 6 * k, '#10151b', '#f5c518', 2.4 * k);
+  text(ctx, 'NOSTOPALVELU', cx, cy - 11 * k, 11.5 * k, '#ffffff', 'center', 900);
+  text(ctx, 'UOTILA', cx, cy + 5 * k, 19 * k, '#f5c518', 'center', 900);
+  text(ctx, 'nostouotila.fi', cx, cy + 17.5 * k, 8 * k, '#c5ced6', 'center', 700);
+}
+
+/** Jouluvalosarja pisteestä a pisteeseen: johto roikkuu hieman ja lamput tuikkivat. */
+function xmasLights(ctx: Ctx, ax: number, ay: number, bx: number, by: number, t: number, gap = 22): void {
+  const d = Math.hypot(bx - ax, by - ay);
+  const n = Math.max(2, Math.floor(d / gap));
+  const cols = ['#ff3b30', '#3ddc6a', '#ffd21f', '#3fa2ff', '#ff7ad9'];
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const f = i / n;
+    const x = ax + (bx - ax) * f;
+    const y = ay + (by - ay) * f;
+    if (i === 0) ctx.moveTo(x, y);
+    else {
+      const pf = (i - 0.5) / n;
+      ctx.quadraticCurveTo(ax + (bx - ax) * pf, ay + (by - ay) * pf + 5, x, y);
+    }
+  }
+  ctx.strokeStyle = '#14301c';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  for (let i = 0; i < n; i++) {
+    const f = (i + 0.5) / n;
+    const x = ax + (bx - ax) * f;
+    const y = ay + (by - ay) * f + 3.5;
+    const on = 0.55 + 0.45 * Math.sin(t * 5 + i * 2.1);
+    const col = cols[i % cols.length];
+    ctx.save();
+    ctx.globalAlpha = 0.35 * on;
+    circle(ctx, x, y + 3, 7, col, null);
+    ctx.restore();
+    circle(ctx, x, y + 3, 3.4, col, 'rgba(0,0,0,0.5)', 1);
+    circle(ctx, x - 1, y + 2, 1.1, `rgba(255,255,255,${0.5 + 0.4 * on})`, null);
+  }
+}
 
 function palettes(p: Paint): { lower: Pal; upper: Pal; boom: Pal; chrome: boolean } {
   switch (p) {
@@ -42,6 +90,7 @@ function palettes(p: Paint): { lower: Pal; upper: Pal; boom: Pal; chrome: boolea
     case 'pink': return { lower: PINK, upper: PINK, boom: PINK, chrome: false };
     case 'pinkgreen': return { lower: GREEN, upper: PINK, boom: PINK, chrome: false };
     case 'chrome': return { lower: CHROME, upper: CHROME, boom: CHROME, chrome: true };
+    case 'greengold': return { lower: GREEN, upper: GREEN, boom: GREEN, chrome: false };
   }
 }
 
@@ -117,7 +166,9 @@ function wheel(ctx: Ctx, x: number, R: number, spin: number, pal: Pal, chrome: b
     ctx.restore();
     circle(ctx, 0, 0, R * 0.76, null, 'rgba(255,255,255,0.08)', 2);
     // Vanne
-    const rim = chrome
+    const rim = golden
+      ? hgrad(ctx, -R * 0.6, R * 0.6, ['#fff1b0', GOLD, '#fff6cc', GOLD_D])
+      : chrome
       ? hgrad(ctx, -R * 0.6, R * 0.6, ['#f8fbff', '#8ea0b2', '#f0f5fa', '#687684'])
       : vgrad(ctx, -R * 0.6, R * 0.6, [shade(pal.main, 0.55), shade(pal.main, 0.15), shade(pal.main, -0.25)]);
     circle(ctx, 0, 0, R * 0.58, rim, pal.line, 2);
@@ -130,8 +181,8 @@ function wheel(ctx: Ctx, x: number, R: number, spin: number, pal: Pal, chrome: b
     }
     line(ctx, -R * 0.2, 0, R * 0.2, 0, 'rgba(0,0,0,0.35)', 2);
     ctx.restore();
-    circle(ctx, 0, 0, R * 0.18, chrome ? '#e9f0f6' : '#3a424c', pal.line, 1.5);
-    if (chrome) sparkle(ctx, -R * 0.2, -R * 0.25, R * 0.3, 0.5 + 0.5 * Math.sin(t * 3 + x));
+    circle(ctx, 0, 0, R * 0.18, chrome ? '#e9f0f6' : golden ? GOLD : '#3a424c', pal.line, 1.5);
+    if (chrome || golden) sparkle(ctx, -R * 0.2, -R * 0.25, R * 0.3, 0.5 + 0.5 * Math.sin(t * 3 + x));
   }
   ctx.restore();
 }
@@ -175,7 +226,8 @@ function drawBoom(ctx: Ctx, m: MachineDef, pose: MachinePose, pal: Pal, chrome: 
     paintBody(ctx, p, chrome, -th / 2, th / 2, pose.t + i, s, e);
     // Liukupalat ja kaulus jatkeen päässä
     box(ctx, e - 9, -th / 2 - 2, 9, th + 4, 2, '#252b33', pal.line, 2);
-    line(ctx, s + 8, -th / 2 + 4, e - 14, -th / 2 + 4, 'rgba(255,255,255,0.28)', 2);
+    line(ctx, s + 8, -th / 2 + 4, e - 14, -th / 2 + 4, golden ? GOLD : 'rgba(255,255,255,0.28)', golden ? 2.5 : 2);
+    if (golden) xmasLights(ctx, s + 6, -th / 2 - 2, e - 14, -th / 2 - 2, pose.t + i * 1.3);
     line(ctx, s + 8, th / 2 - 4, e - 14, th / 2 - 4, 'rgba(0,0,0,0.22)', 2);
     ctx.restore();
   }
@@ -192,7 +244,7 @@ function drawBoom(ctx: Ctx, m: MachineDef, pose: MachinePose, pal: Pal, chrome: 
   ctx.beginPath();
   ctx.rect(-10, -T0 / 2, base - 4, T0);
   ctx.clip();
-  const deco = chrome ? '#10151b' : '#ffffff';
+  const deco = chrome ? '#10151b' : golden ? GOLD : '#ffffff';
   // Yritysnimi jatkeen ulkopäähän. Alkuosa häivytetään, kun puomi on matalalla ohjaamon takana,
   // jottei teksti katkea kesken sanan.
   const big = T0 * 0.56;
@@ -289,9 +341,17 @@ function cab(ctx: Ctx, x: number, yBottom: number, w: number, h: number, pal: Pa
   ctx.restore();
   // Ovenpieli ja kahva
   line(ctx, x + w * 0.62, top + 6, x + w * 0.62, yBottom - 4, pal.line, 2);
-  line(ctx, x + w * 0.67, top + h * 0.66, x + w * 0.8, top + h * 0.66, '#1c2026', 3);
+  line(ctx, x + w * 0.67, top + h * 0.66, x + w * 0.8, top + h * 0.66, golden ? GOLD : '#1c2026', 3);
+  if (golden) {
+    // Kultainen tartuntakaide oven vieressä ja kultaraita
+    line(ctx, x + w * 0.97, top + h * 0.6, x + w * 0.97, yBottom - 6, GOLD_D, 5);
+    line(ctx, x + w * 0.97, top + h * 0.6, x + w * 0.97, yBottom - 6, GOLD, 3);
+    line(ctx, x + 4, top + h * 0.6, x + w - 4, top + h * 0.6, GOLD, 2.5);
+  }
   // Oviteksti
-  if (h > 80) text(ctx, 'UOTILA', x + w * 0.36, top + h * 0.76, Math.min(15, w * 0.15), chrome ? '#10151b' : '#ffffff', 'center', 900);
+  // Logo ovessa
+  if (m.roto) drawLogo(ctx, x + w * 0.34, top + h * 0.83, Math.min(w * 0.52, 66));
+  else if (h > 80) text(ctx, 'UOTILA', x + w * 0.36, top + h * 0.76, Math.min(15, w * 0.15), golden ? GOLD : '#ffffff', 'center', 900);
   // Peili
   line(ctx, x + w * 0.98, top + h * 0.3, x + w + 12, top + h * 0.22, '#1c2026', 2.5);
   box(ctx, x + w + 9, top + h * 0.1, 6, 15, 2, '#252b33', pal.line, 1.5);
@@ -317,6 +377,7 @@ function cab(ctx: Ctx, x: number, yBottom: number, w: number, h: number, pal: Pa
 
 export function drawMachine(ctx: Ctx, m: MachineDef, pose: MachinePose): void {
   const { lower, upper, boom, chrome } = palettes(m.paint);
+  golden = m.paint === 'greengold';
   const R = m.wheelR;
   const rear = -40;
   const front = frontX(m);
@@ -350,7 +411,11 @@ export function drawMachine(ctx: Ctx, m: MachineDef, pose: MachinePose): void {
     rr(ctx, rear + 4, -deck + 2, len - 8, deck - R * 0.62, 8);
     paintBody(ctx, lower, chrome, -deck, -R * 0.5, t, rear, front);
     box(ctx, rear + 16, -deck + 12, len - 32, 9, 3, 'rgba(0,0,0,0.28)', null);
-    text(ctx, 'nostouotila.fi', rear + len * 0.5, -deck + 34, 13, chrome ? '#10151b' : 'rgba(255,255,255,0.92)', 'center', 800);
+    drawLogo(ctx, rear + len * 0.5, -deck + 32, Math.min(118, len * 0.34));
+    if (golden) {
+      line(ctx, rear + 12, -deck + 8, front - 12, -deck + 8, GOLD, 3);
+      line(ctx, rear + 12, -R * 0.72, front - 12, -R * 0.72, GOLD, 3);
+    }
     // Kääntökehä
     const ringX = rear + len * 0.48;
     box(ctx, ringX - 46, -deck - 9, 92, 13, 4, '#262c34', lower.line, 2);
@@ -374,6 +439,12 @@ export function drawMachine(ctx: Ctx, m: MachineDef, pose: MachinePose): void {
     const cw = Math.min(124, len * 0.36);
     const ch = m.pivotH - deck + 44;
     cab(ctx, ringX - 6 + sway, uy1 - 2, cw, ch, upper, chrome, pose, m);
+    if (golden) {
+      // Kultaiset koristeraidat ja jouluvalot ylävaunun reunassa
+      line(ctx, rear - 22, uy1 - 6, ringX - 8, uy1 - 6, GOLD, 3);
+      xmasLights(ctx, rear - 10, uy0 + 2, 34, uy0 + 2, t + 4, 18);
+      xmasLights(ctx, ringX + sway, uy1 - 2 - ch - 6, ringX - 6 + sway + cw, uy1 - 2 - ch - 6, t + 7, 18);
+    }
     if (m.paint === 'pinkgreen') {
       // Kaksivärimallin vihreä tehosteraita
       box(ctx, rear - 10, uy1 - 14, ringX + 60 - rear, 8, 3, GREEN.main, upper.line, 1.5);
@@ -389,6 +460,9 @@ export function drawMachine(ctx: Ctx, m: MachineDef, pose: MachinePose): void {
     // Konepellin säleikkö ja huoltoluukku
     for (let i = 0; i < 5; i++) line(ctx, front - 78, -deck + 6 + i * 6, front - 34, -deck + 6 + i * 6, 'rgba(0,0,0,0.3)', 2.5);
     text(ctx, 'nostouotila.fi', rear + len * 0.48, -R * 0.86, 12, 'rgba(255,255,255,0.92)', 'center', 800);
+    // Logo puomin kehdon kylkeen ohjaamon taakse
+    const cabX = wxR + R * 0.55;
+    drawLogo(ctx, (rear + cabX) / 2 - 2, (ty - deck) / 2 + 4, Math.min(78, cabX - rear - 10));
     // Pakoputki
     box(ctx, rear + 12, ty - 30, 8, 32, 3, '#3a424d', lower.line, 2);
     box(ctx, rear + 10, ty - 34, 12, 6, 2, '#20252c', lower.line, 1.5);
@@ -420,7 +494,7 @@ export function drawMachine(ctx: Ctx, m: MachineDef, pose: MachinePose): void {
   wheel(ctx, wxR, R, pose.wheelSpin, lower, chrome, false, t);
   wheel(ctx, wxF, R, pose.wheelSpin, lower, chrome, false, t);
   // Askelma
-  box(ctx, (wxR + wxF) / 2 - 22, -R * 0.62, 44, 6, 2, '#252b33', lower.line, 1.5);
+  box(ctx, (wxR + wxF) / 2 - 22, -R * 0.62, 44, 6, 2, golden ? GOLD : '#252b33', lower.line, 1.5);
 
   if (chrome) {
     const tw = (k: number): number => Math.max(0, Math.sin(t * 2.2 + k * 1.7));

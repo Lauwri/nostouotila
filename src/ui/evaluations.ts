@@ -14,7 +14,7 @@ export const EVALUATIONS: Record<Grade, string[]> = {
     'Kyllähän susta vielä kuski tehdään.',
     'Tuolla otteella pääsee jo oikeisiin töihin.',
     'Työnjohtaja nyökkäsi. Sen enempää kehuja ei tule.',
-    'Kromi kiiltää ja laskutus kulkee.',
+    'Kultakahvat kiiltää ja laskutus kulkee.',
   ],
   average: [
     'Ei voittoa paljon tullut, mutta tulipahan tehtyä.',

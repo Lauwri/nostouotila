@@ -5,7 +5,7 @@ import { clamp } from './rng';
  * ominaisuuksia kuvitteellisissa yksiköissä – eivät oikeiden koneiden
  * teknisiä tietoja tai nostokykytaulukoita.
  */
-export type Paint = 'green' | 'pink' | 'pinkgreen' | 'chrome';
+export type Paint = 'green' | 'pink' | 'pinkgreen' | 'chrome' | 'greengold';
 
 export interface MachineDef {
   id: string;
@@ -64,15 +64,15 @@ export const MACHINES: readonly MachineDef[] = [
     angSpeed: 1.05, extSpeed: 680, sections: 4, roto: true, stabilizers: 2,
   },
   {
-    id: 'roto5030', level: 5, name: 'Merlo Roto 50.30', short: 'ROTO 50.30', paint: 'pinkgreen',
+    id: 'roto5030', level: 5, name: 'Merlo Roto 50.30', short: 'ROTO 50.30', paint: 'pink',
     identity: 'Vaativat tarkkuusnostot',
     chassisLen: 340, wheelR: 48, pivotH: 226, boomMin: 330, boomMax: 1060,
     angMin: deg(-13), angMax: deg(82), ropeLen: 100, capNear: 7600, capFar: 3600,
     angSpeed: 1.0, extSpeed: 720, sections: 4, roto: true, stabilizers: 2,
   },
   {
-    id: 'roto5035', level: 6, name: 'Merlo Roto 50.35', short: 'ROTO 50.35', paint: 'chrome',
-    identity: 'Näyttävät loppuhuipennukset',
+    id: 'roto5035', level: 6, name: 'Merlo Roto 50.35', short: 'ROTO 50.35', paint: 'greengold',
+    identity: 'Firman uusin kone – kultaa ja jouluvalot',
     chassisLen: 360, wheelR: 52, pivotH: 236, boomMin: 340, boomMax: 1150,
     angMin: deg(-13), angMax: deg(84), ropeLen: 104, capNear: 12000, capFar: 5200,
     angSpeed: 1.0, extSpeed: 760, sections: 5, roto: true, stabilizers: 2,

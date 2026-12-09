@@ -23,7 +23,7 @@ export type HumorEvent =
   | 'clutter' | 'absurd' | 'lehma' | 'kuusi' | 'ankka' | 'vene' | 'sauna' | 'vessa'
   | 'kuppi' | 'tonttu' | 'hirvi' | 'kioski' | 'iv' | 'recover' | 'lost' | 'lastChance'
   | 'swing' | 'gameOver' | 'timeUp' | 'craneStrain' | 'craneLow' | 'craneBreak' | 'scrape'
-  | 'bonusStart' | 'tickle' | 'bonusMiss' | 'workerHit' | 'workerDodge' | 'birdHit'
+  | 'bonusStart' | 'tickle' | 'bonusMiss' | 'workerHit' | 'workerDodge' | 'droneHit'
   | 'santaStart' | 'santaHappy' | 'santaMiss';
 
 export interface Line {
@@ -145,7 +145,8 @@ export const LINES: Record<HumorEvent, readonly Line[]> = {
   ],
   machine6: [
     L('tj', 'Nyt loppu köyhäily.'),
-    L('raksa', 'Kromi kiiltää niin, että pitää hakea aurinkolasit.'),
+    L('raksa', 'Uusin kone: kultakahvat ja jouluvalot. Nyt näyttää joululta!'),
+    L('tj', 'Firman uusin kone. Älä naarmuta kultauksia.'),
   ],
   overload: [
     L('tj', 'Ylikuormavahti huutaa. Kuuntele sitä.'),
@@ -311,11 +312,11 @@ export const LINES: Record<HumorEvent, readonly Line[]> = {
     L('raksa', 'Varo vähän!'),
     L('raksa', 'Mä meen tästä ohi.'),
   ],
-  birdHit: [
-    L('tj', 'Lintu puomiin! Tarkista kone!'),
-    L('raksa', 'Se lokki ei väistänyt.'),
-    L('tj', 'Linnut ei lue työmaakylttejä.'),
-    L('raksa', 'Kraak! Ja kone kolahti.'),
+  droneHit: [
+    L('tj', 'Drooni puomiin! Kuka täällä kuvaa?'),
+    L('raksa', 'Se drooni ei väistänyt.'),
+    L('tj', 'Drooneille on lentokielto työmaalla. Kerro sille.'),
+    L('raksa', 'Kops! Siinä meni joku somevideo.'),
   ],
   santaStart: [
     L('pukki', 'Hohoo! Porot lakkoilee. Nostatko minut reineni katolle?'),
@@ -354,7 +355,7 @@ const COOLDOWN: Partial<Record<HumorEvent, number>> = {
 
 /** Tärkeät repliikit ohittavat yleisen hiljaisen hetken. */
 const PRIORITY: Partial<Record<HumorEvent, number>> = {
-  santaStart: 4, santaHappy: 6, santaMiss: 4, workerHit: 3, birdHit: 3, workerDodge: 1, break: 3, breakGlass: 3, gameOver: 5, timeUp: 5, craneBreak: 6, tickle: 6, bonusStart: 4, bonusMiss: 4, craneLow: 4, craneStrain: 3, record: 4, newMachine: 3, machine2: 3,
+  santaStart: 4, santaHappy: 6, santaMiss: 4, workerHit: 3, droneHit: 3, workerDodge: 1, break: 3, breakGlass: 3, gameOver: 5, timeUp: 5, craneBreak: 6, tickle: 6, bonusStart: 4, bonusMiss: 4, craneLow: 4, craneStrain: 3, record: 4, newMachine: 3, machine2: 3,
   machine3: 3, machine4: 3, machine5: 3, machine6: 3, pinkPraise: 4, oneMore: 4, lastLift: 3,
   van: 3, customerMove: 3, vanHit: 3, coffeeHit: 3, lost: 3, lastChance: 4, perfect: 2,
   firstSuccess: 3, propDamage: 2, combo5: 3,
