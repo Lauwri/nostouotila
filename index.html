@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#10151b" />
+    <meta name="description" content="Nosto Uotilan Nosto Palvelu – Nostopalvelu Uotilan nostopeli. Ei se paina kuin pari tonnia." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Nosto Uotilan Nosto Palvelu – Nostopalvelu Uotila</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <script type="module" crossorigin src="./assets/index-8B3A4Kwt.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-iBMVzmsr.css">
+  </head>
+  <body>
+    <div id="app" data-screen="start">
+      <canvas id="stage" aria-label="Pelialue: tartu kuormaan, vedä se paikalleen ja päästä irti"></canvas>
+
+      <header id="hud" aria-hidden="true">
+        <div class="hud-left">
+          <div class="pill score-pill">
+            <span class="label">Laskutus</span>
+            <span id="score" class="num">0 €</span>
+          </div>
+          <div class="hud-sub">
+            <div id="mistakes" class="mistakes" role="img" aria-label="Vakavat virheet 0/3">
+              <svg viewBox="0 0 28 22"><path class="hat-dome" d="M4 16a10 10 0 0 1 20 0z" /><path class="hat-rib" d="M12.2 6.4h3.6V16h-3.6z" /><rect class="hat-brim" x="1" y="15" width="26" height="4.5" rx="2.2" /><path class="hat-x" d="M8 5l12 13M20 5L8 18" /></svg>
+              <svg viewBox="0 0 28 22"><path class="hat-dome" d="M4 16a10 10 0 0 1 20 0z" /><path class="hat-rib" d="M12.2 6.4h3.6V16h-3.6z" /><rect class="hat-brim" x="1" y="15" width="26" height="4.5" rx="2.2" /><path class="hat-x" d="M8 5l12 13M20 5L8 18" /></svg>
+              <svg viewBox="0 0 28 22"><path class="hat-dome" d="M4 16a10 10 0 0 1 20 0z" /><path class="hat-rib" d="M12.2 6.4h3.6V16h-3.6z" /><rect class="hat-brim" x="1" y="15" width="26" height="4.5" rx="2.2" /><path class="hat-x" d="M8 5l12 13M20 5L8 18" /></svg>
+            </div>
+            <div id="combo" class="combo" hidden>×1</div>
+          </div>
+        </div>
+        <div class="hud-mid">
+          <div id="time" class="time num">3:00</div>
+          <div class="job">
+            <span id="liftNo">Nosto 1</span>
+            <span id="machineName" class="machine">Merlo P25.6</span>
+            <span id="pips" class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          </div>
+        </div>
+        <div class="hud-right"></div>
+      </header>
+
+      <div class="corner">
+        <button id="pauseBtn" class="icon-btn" type="button" aria-label="Tauko">
+          <svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1.5" /><rect x="14" y="4" width="5" height="16" rx="1.5" /></svg>
+        </button>
+        <button id="soundBtn" class="icon-btn" type="button" aria-label="Äänet" aria-pressed="true">
+          <svg viewBox="0 0 24 24" class="on"><path d="M3 9v6h4l5 4V5L7 9z" /><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18 5.5a9 9 0 0 1 0 13" /></svg>
+          <svg viewBox="0 0 24 24" class="off"><path d="M3 9v6h4l5 4V5L7 9z" /><path class="wave" d="M16 9l5 6M21 9l-5 6" /></svg>
+        </button>
+      </div>
+
+      <div id="toasts" aria-live="polite">
+        <div id="hint" class="hint" hidden>Tartu kuormaan. Vedä paikalleen. Päästä irti.</div>
+        <div id="bubble" class="bubble" hidden><b id="bubbleWho"></b><span id="bubbleText"></span></div>
+      </div>
+
+      <section id="start" class="screen start">
+        <div class="start-inner">
+          <p class="kicker"><span>Nostopalvelu Uotila</span> esittää</p>
+          <h1 class="title"><span class="t1">Nosto Uotilan</span><span class="t2">Nosto Palvelu</span></h1>
+          <p class="slogan">Ei se paina kuin pari tonnia.</p>
+          <button id="playBtn" class="btn btn-play big" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l14 8-14 8z" /></svg>PELAA
+          </button>
+          <div class="best">
+            <span class="label">Oma ennätys</span>
+            <span id="bestScore" class="num">0 €</span>
+            <span id="bestExtra" class="extra"></span>
+          </div>
+        </div>
+        <p class="start-foot">Nostopalvelu Uotila Oy · nostouotila.fi</p>
+      </section>
+
+      <div id="pause" class="pause" hidden>
+        <div class="pause-card">
+          <h2>Tauko</h2>
+          <p>Kahvi ehtii jäähtyä.</p>
+          <button id="resumeBtn" class="btn btn-play" type="button">JATKA</button>
+        </div>
+      </div>
+
+      <section id="results" class="screen results" hidden>
+        <div class="card">
+          <div class="stripe" aria-hidden="true"></div>
+          <div id="wreck" class="wreck" hidden>
+            <svg viewBox="0 0 120 60" aria-hidden="true"><path d="M6 52h108" /><path d="M14 52l10-22h16l6 22" /><path d="M32 30l30-14" /><path d="M62 16l8 4 22 26" /><path d="M58 12l8 10M64 10l-2 12" class="snap" /><circle cx="22" cy="52" r="6" /><circle cx="44" cy="52" r="6" /></svg>
+            <strong>Kone hajosi</strong>
+          </div>
+          <div class="card-body">
+            <div class="res-main">
+              <p id="resReason" class="kicker"><span>Kierros ohi</span></p>
+              <h2 id="resEval" class="eval"></h2>
+              <div class="final">
+                <span class="label">Laskutus yhteensä</span>
+                <span id="resScore" class="num">0 €</span>
+                <span id="resRecord" class="record" hidden>Uusi ennätys!</span>
+                <span id="resBest" class="prev"></span>
+              </div>
+              <dl class="stats">
+                <div><dt>Onnistuneet nostot</dt><dd id="resLifts">0</dd></div>
+                <div><dt>Korkein kone</dt><dd id="resMachine">–</dd></div>
+              </dl>
+            </div>
+            <div class="res-side">
+              <div class="actions">
+                <a id="callBtn" class="btn btn-call" href="https://www.nostouotila.fi/" target="_blank" rel="noopener">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-2.9a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4a14 14 0 0 1 1.9 4h-3.8A14 14 0 0 1 12 4zM4.3 14a8.2 8.2 0 0 1 0-4h3.4a16.5 16.5 0 0 0 0 4zm.8 2h2.9a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zM8 8H5.1a8 8 0 0 1 4.3-3.6A15.7 15.7 0 0 0 8 8zm4 12a14 14 0 0 1-1.9-4h3.8A14 14 0 0 1 12 20zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4zm.3 5.6a15.7 15.7 0 0 0 1.4-3.6h2.9a8 8 0 0 1-4.3 3.6zM16.3 14a16.5 16.5 0 0 0 0-4h3.4a8.2 8.2 0 0 1 0 4z" /></svg>
+                  <span>Call a Pro? nostouotila.fi</span>
+                </a>
+                <button id="againBtn" class="btn btn-play" type="button">Play again</button>
+              </div>
+              <p class="brand"><strong>Nostopalvelu Uotila</strong>
+                <a href="https://www.nostouotila.fi/" target="_blank" rel="noopener">nostouotila.fi</a></p>
+              <p class="foot">Oikeissa nostoissa kannattaa luottaa ammattilaiseen.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <noscript>Peli tarvitsee JavaScriptin toimiakseen.</noscript>
+  </body>
+</html>
