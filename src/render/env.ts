@@ -1,5 +1,6 @@
 import { INK, box, circle, fillStroke, glow, hash, line, poly, rgba, text, vgrad, type Ctx } from './draw';
 import { drawWorker, type WorkerPose } from './scenery';
+import { SPONSOR, drawSponsorBanner } from './sponsor';
 
 /**
  * Kuusi ympäristöä: omakotityömaa, kesämökki, kerrostalotyömaa, tehdas,
@@ -135,6 +136,7 @@ function house(ctx: Ctx, x: number, w: number, h: number, wallCol: string, roofC
 }
 
 function banner(ctx: Ctx, x: number, y: number, w: number): void {
+  if (SPONSOR) return drawSponsorBanner(ctx, x, y, w);
   box(ctx, x, y, w, 34, 3, '#10151b', INK, 2);
   box(ctx, x + 3, y + 3, w - 6, 28, 2, null, '#f5c518', 1.5);
   text(ctx, 'NOSTOPALVELU UOTILA', x + w / 2, y + 17.5, 19, '#f5c518', 'center', 900);

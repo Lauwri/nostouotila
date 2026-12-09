@@ -163,3 +163,7 @@ Settings → Pages is set to deploy from the `gh-pages` branch, root folder.
 - Font: [Barlow Condensed](https://github.com/jpt/barlow), SIL Open Font License 1.1, bundled from
   `@fontsource/barlow-condensed`. The licence text ships with the build at `licenses/Barlow-Condensed-OFL.txt`.
 - Physics: [Matter.js](https://brm.io/matter-js/), MIT licence.
+
+## Sponsor ad (temporary)
+
+The fence banners on the work sites carry a background GreenCrate.fi ad ("It could be your logo.") for the length of the contract. The machines and the site sign keep the Nostopalvelu Uotila logo. To remove the ad, set `SPONSOR = null` in `src/render/sponsor.ts`; the banners then show NOSTOPALVELU UOTILA again.
